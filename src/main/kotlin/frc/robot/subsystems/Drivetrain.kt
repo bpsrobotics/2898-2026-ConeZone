@@ -2,6 +2,7 @@ package frc.robot.subsystems
 
 import com.studica.frc.AHRS
 import edu.wpi.first.math.VecBuilder
+import edu.wpi.first.math.interpolation.TimeInterpolatableBuffer
 import edu.wpi.first.math.controller.PIDController
 import edu.wpi.first.math.geometry.Pose2d
 import edu.wpi.first.math.geometry.Pose3d
@@ -14,6 +15,7 @@ import edu.wpi.first.networktables.StructPublisher
 import edu.wpi.first.units.Units
 import edu.wpi.first.units.measure.Angle
 import edu.wpi.first.wpilibj.Filesystem
+import edu.wpi.first.wpilibj.Timer
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.Commands
@@ -84,6 +86,7 @@ object Drivetrain : SubsystemBase() {
             .publish()
     private val posePublisher: StructPublisher<Pose2d> =
         NetworkTableInstance.getDefault().getStructTopic("RobotPose", Pose2d.struct).publish()
+    private val poseHistory = TimeInterpolatableBuffer.createBuffer<Pose2d>(2.0)
 
     /**
      * NavX IMU. YAGSL 2026.9.17 dropped SPI NavX support from `swervedrive.json` (only `navx3_can`
@@ -159,6 +162,7 @@ object Drivetrain : SubsystemBase() {
     override fun periodic() {
         swerveDrive.updateTelemetry()
         imuOk = imuAlerts().none { it.level == Alerts.Level.ERROR }
+        poseHistory.addSample(Timer.getFPGATimestamp(), pose)
         posePublisher.set(pose)
         swerveStatePublisher.set(swerveDrive.moduleStates)
         if (!enabled) {
@@ -433,6 +437,9 @@ object Drivetrain : SubsystemBase() {
      */
     val pose: Pose2d
         get() = swerveDrive.pose
+
+    /** Odometry pose at a camera capture time, for latency-corrected calibration. */
+    fun poseAt(timestampSeconds: Double): Pose2d? = poseHistory.getSample(timestampSeconds).orElse(null)
 
     /**
      * Returns the current pose of the robot relative to the field, or null until a vision

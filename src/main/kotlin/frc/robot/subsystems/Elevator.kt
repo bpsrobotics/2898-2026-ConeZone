@@ -21,9 +21,11 @@ import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj.Timer
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import edu.wpi.first.wpilibj2.command.Command
+import edu.wpi.first.wpilibj2.command.Commands
 import edu.wpi.first.wpilibj2.command.SubsystemBase
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine
 import frc.robot.utils.DashboardMeasure
+import frc.robot.utils.DashboardNumber
 import frc.robot.utils.InvertibleDigitalInput
 import frc.robot.utils.SparkWrapper
 import frc.robot.utils.asMeters
@@ -50,6 +52,7 @@ object Elevator : SubsystemBase() {
 
         var MIN_HEIGHT: Distance by DashboardMeasure(Meters, 12.inches, "Elevator")
         var MAX_HEIGHT: Distance by DashboardMeasure(Meters, 62.inches, "Elevator")
+        var INTAKE_HEIGHT: Distance by DashboardMeasure(Meters, 13.inches, "Elevator")
         var MAX_VELOCITY: LinearVelocity by
             DashboardMeasure(MetersPerSecond, 3.metersPerSecond, "Elevator")
         var MAX_ACCELERATION: LinearAcceleration by
@@ -67,7 +70,8 @@ object Elevator : SubsystemBase() {
 
         // Tolerance for position
         var POS_TOLERANCE: Distance by DashboardMeasure(Meters, 0.5.inches, "Elevator")
-        var OPERATOR_STEP: Distance by DashboardMeasure(Meters, 0.10.meters, "Elevator")
+        var OPERATOR_STEP: Distance by DashboardMeasure(Meters, 0.05.meters, "Elevator")
+        var DEFAULT_TARGET_FRACTION by DashboardNumber(0.8, "Elevator")
 
         var GRAVITY_TRAVEL: Distance by DashboardMeasure(Meters, 3.inches, "Elevator/Gravity")
         var GRAVITY_MOTION_SPEED: LinearVelocity by
@@ -114,9 +118,12 @@ object Elevator : SubsystemBase() {
             Constants.FF_GAINS.kA,
         )
 
-    private var targetHeight: Distance = Constants.MIN_HEIGHT
+    private var targetHeight: Distance =
+        Constants.MIN_HEIGHT +
+            (Constants.MAX_HEIGHT - Constants.MIN_HEIGHT) * Constants.DEFAULT_TARGET_FRACTION
 
     private var isHomed: Boolean = false
+    private var homingStartedAt = Double.NaN
 
     private enum class GravityPhase {
         UP,
@@ -178,7 +185,7 @@ object Elevator : SubsystemBase() {
                 if (!isHomed) add(Alerts.Alert("Elevator", "not homed", Alerts.Level.WARNING))
             }
         }
-        defaultCommand = holdPosition()
+        defaultCommand = goToBottom()
     }
 
     override fun periodic() {
@@ -222,8 +229,7 @@ object Elevator : SubsystemBase() {
             stop()
             return
         }
-        targetHeight = clampToValidHeight(positionCentimeters)
-        pid.setGoal(targetHeight.asMeters)
+        pid.setGoal(clampToValidHeight(positionCentimeters).asMeters)
         controlToTarget()
     }
 
@@ -243,20 +249,48 @@ object Elevator : SubsystemBase() {
         leadMotor.setVoltage(pidOutput + ffOutput)
     }
 
+    val stopThreshold = (-0.1).metersPerSecond
+
     /** Homes the elevator and resets encoder when plant triggers bottom limit switch. */
     fun homeElevator(): Command = run {
         leadMotor.set(-0.2)
     }
-        .until { bottomLimitSwitch.get() }
+        .until { (leadMotor.linearVelocity ?: 0.0.metersPerSecond) < stopThreshold }
+        .withTimeout(0.4)
+        .andThen(
+            run { leadMotor.set(-0.2) }
+                .until { (leadMotor.linearVelocity ?: 0.0.metersPerSecond) >= stopThreshold },
+        )
         .finallyDo { interrupted ->
             stop()
-            if (!interrupted && bottomLimitSwitch.get()) {
+            if (
+                !interrupted && (leadMotor.linearVelocity ?: 0.0.metersPerSecond) >= stopThreshold
+            ) {
                 // encoder.reset()
                 isHomed = leadMotor.encoder?.setPosition(0.0) == REVLibError.kOk
                 targetHeight = Constants.MIN_HEIGHT
                 pid.reset(Constants.MIN_HEIGHT.asMeters)
             }
         }
+
+    private fun goTo(position: () -> Distance): Command = run {
+        setPosition(position())
+    }
+        .finallyDo(
+            Runnable {
+                stop()
+                homingStartedAt = Double.NaN
+            },
+        )
+
+    fun goToBottom(): Command =
+        homeElevator().onlyIf { !isHomed }.andThen(goTo { Constants.MIN_HEIGHT })
+
+    fun goToMaxHeight(): Command = goTo { Constants.MAX_HEIGHT }
+
+    fun goToTargetHeight(): Command = goTo { targetHeight }
+
+    fun goToIntakeHeight(): Command = goTo { Constants.INTAKE_HEIGHT }
 
     /** Checks if the elevator position is within a certain tolerance of the goal position. */
     fun isAtPosition(positionCentimeters: Distance): Boolean {
@@ -278,22 +312,8 @@ object Elevator : SubsystemBase() {
 
     fun moveTo(targetPosition: Distance): Command = moveTo { targetPosition }
 
-    fun moveBy(distanceToMove: () -> Distance): Command = runOnce {
-        targetHeight = clampToValidHeight(targetHeight + distanceToMove())
-    }
-        .andThen(moveToTarget())
-
-    fun moveBy(distanceToMove: Distance): Command = moveBy { distanceToMove }
-
-    private fun moveToTarget(): Command = run {
-        setPosition(targetHeight)
-    }
-        .until { isAtPosition(targetHeight) }
-        .finallyDo(Runnable(::stop))
-
-    fun holdPosition(): Command {
-        return run { setPosition(targetHeight) }.finallyDo(Runnable(::stop))
-    }
+    fun adjustTargetHeight(distanceToMove: () -> Distance): Command =
+        Commands.runOnce({ targetHeight = clampToValidHeight(targetHeight + distanceToMove()) })
 
     private fun sysIdLimitReached(direction: SysIdRoutine.Direction): Boolean {
         val position = getPos() ?: return true
@@ -428,40 +448,38 @@ object Elevator : SubsystemBase() {
                 SmartDashboard.putString("Elevator/Gravity/status", "pass ${pass + 1}: $phase")
                 SmartDashboard.putNumber("Elevator/Gravity/appliedVolts", volts)
             }
-            .beforeStarting(
-                {
-                    estimates.clear()
-                    pass = 0
-                    volts = 0.0
-                    upThreshold = 0.0
-                    failure = ""
-                    phase = GravityPhase.FAILED
-                    SmartDashboard.putNumber("Elevator/Gravity/estimateVolts", Double.NaN)
-                    if (!isHomed || !bottomLimitSwitch.get()) {
-                        failure = "home the elevator at the bottom before analysis"
-                    } else if (leadMotor.dashboardControl || followerMotor.dashboardControl) {
-                        failure = "disable direct motor dashboard control before analysis"
-                    } else {
-                        leadIdle = leadMotor.idleMode
-                        followerIdle = followerMotor.idleMode
-                        if (leadIdle == null || followerIdle == null)
-                            failure = "could not read motor idle modes"
-                        else if (
-                            !leadMotor.setTemporaryIdleMode(IdleMode.kCoast) ||
-                                !followerMotor.setTemporaryIdleMode(IdleMode.kCoast)
-                        )
-                            failure = "could not set both motors to coast"
-                        else {
-                            phase = GravityPhase.UP
-                            riseStart = getPos()?.asMeters ?: Constants.MIN_HEIGHT.asMeters
-                            phaseStart = Timer.getFPGATimestamp()
-                            lastTime = phaseStart
-                        }
+            .beforeStarting({
+                estimates.clear()
+                pass = 0
+                volts = 0.0
+                upThreshold = 0.0
+                failure = ""
+                phase = GravityPhase.FAILED
+                SmartDashboard.putNumber("Elevator/Gravity/estimateVolts", Double.NaN)
+                if (!isHomed || !bottomLimitSwitch.get()) {
+                    failure = "home the elevator at the bottom before analysis"
+                } else if (leadMotor.dashboardControl || followerMotor.dashboardControl) {
+                    failure = "disable direct motor dashboard control before analysis"
+                } else {
+                    leadIdle = leadMotor.idleMode
+                    followerIdle = followerMotor.idleMode
+                    if (leadIdle == null || followerIdle == null)
+                        failure = "could not read motor idle modes"
+                    else if (
+                        !leadMotor.setTemporaryIdleMode(IdleMode.kCoast) ||
+                            !followerMotor.setTemporaryIdleMode(IdleMode.kCoast)
+                    )
+                        failure = "could not set both motors to coast"
+                    else {
+                        phase = GravityPhase.UP
+                        riseStart = getPos()?.asMeters ?: Constants.MIN_HEIGHT.asMeters
+                        phaseStart = Timer.getFPGATimestamp()
+                        lastTime = phaseStart
                     }
-                    if (phase == GravityPhase.FAILED)
-                        SmartDashboard.putString("Elevator/Gravity/status", failure)
-                },
-            )
+                }
+                if (phase == GravityPhase.FAILED)
+                    SmartDashboard.putString("Elevator/Gravity/status", failure)
+            })
             .until { phase == GravityPhase.COMPLETE || phase == GravityPhase.FAILED }
             .finallyDo { interrupted ->
                 stop()

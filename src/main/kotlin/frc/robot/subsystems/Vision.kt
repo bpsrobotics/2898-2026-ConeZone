@@ -131,22 +131,22 @@ object Vision : SubsystemBase() {
         fieldLayout?.let { layout ->
             listOfNotNull(
                 createCamera(
-                    "Iris_Arducam",
+                    "Front_Arducam",
                     Transform3d(
-                        (-1.021).inches, // -13
-                        5.276.inches,
-                        19.010.inches,
-                        Rotation3d(0.0.degrees, (-30.0).degrees, 30.degrees),
+                        (9.25).inches,
+                        7.875.inches,
+                        26.125.inches,
+                        Rotation3d(0.degrees, 15.degrees, 0.degrees),
                     ),
                     layout,
                 ),
                 createCamera(
-                    "Retina_Arducam",
+                    "Back_Arducam",
                     Transform3d(
-                        (-1.021).inches, // -13
-                        (-5.276).inches,
-                        19.010.inches,
-                        Rotation3d(0.0.degrees, (-30.0).degrees, (-30).degrees),
+                        5.75.inches,
+                        7.875.inches,
+                        26.125.inches,
+                        Rotation3d(0.degrees, 15.degrees, 180.degrees),
                     ),
                     layout,
                 ),
@@ -257,7 +257,7 @@ object Vision : SubsystemBase() {
                             "Vision",
                             "odometry feed disabled, pose is gyro-relative",
                             Alerts.Level.WARNING,
-                        )
+                        ),
                     )
                 failedCameras.isNotEmpty() ->
                     failedCameras.sorted().map {
@@ -297,7 +297,7 @@ object Vision : SubsystemBase() {
                 cameras.isEmpty() && coneCamera == null -> "NO CAMERAS"
                 disconnected.isEmpty() -> "OK"
                 else -> "MISSING: ${disconnected.sorted().joinToString()}"
-            }
+            },
         )
         for (name in disconnected) {
             if (reportedMissing.add(name)) {

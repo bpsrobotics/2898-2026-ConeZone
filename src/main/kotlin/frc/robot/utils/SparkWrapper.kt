@@ -7,13 +7,15 @@ import com.revrobotics.spark.SparkLowLevel.MotorType
 import com.revrobotics.spark.SparkMax
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode
 import com.revrobotics.spark.config.SparkMaxConfig
+import edu.wpi.first.units.Units.MetersPerSecond
 import edu.wpi.first.units.Units.Rotations
 import edu.wpi.first.units.Units.RotationsPerSecond
-import edu.wpi.first.units.Units.MetersPerSecond
+import edu.wpi.first.units.Units.Volts
 import edu.wpi.first.units.measure.Angle
 import edu.wpi.first.units.measure.AngularVelocity
 import edu.wpi.first.units.measure.Distance
 import edu.wpi.first.units.measure.LinearVelocity
+import edu.wpi.first.units.measure.Voltage
 import edu.wpi.first.util.sendable.Sendable
 import edu.wpi.first.util.sendable.SendableBuilder
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
@@ -43,7 +45,10 @@ class SparkWrapper(
      */
     @Suppress("MemberVisibilityCanBePrivate", "unused")
     val position: Angle?
-        get() = runCatching { motor?.encoder?.position?.takeIf(Double::isFinite)?.rotations }.getOrNull()
+        get() = runCatching {
+            motor?.encoder?.position?.takeIf(Double::isFinite)?.rotations
+        }
+            .getOrNull()
 
     /**
      * Travel from the encoder's zero point, or `null` without a circumference or encoder reading.
@@ -146,6 +151,8 @@ class SparkWrapper(
         motor?.setVoltage(volts)
         lastControl = volts
     }
+
+    fun setVoltage(volts: Voltage) = setVoltage(volts.convert(Volts))
 
     override fun initSendable(builder: SendableBuilder?) {
         if (builder == null) return

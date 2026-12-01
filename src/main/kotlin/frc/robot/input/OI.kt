@@ -6,6 +6,7 @@ import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj.GenericHID
 import edu.wpi.first.wpilibj.Timer
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
+import edu.wpi.first.wpilibj.smartdashboard.SendableChooser
 import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.SubsystemBase
 import edu.wpi.first.wpilibj2.command.button.CommandJoystick
@@ -13,10 +14,12 @@ import edu.wpi.first.wpilibj2.command.button.CommandXboxController
 import edu.wpi.first.wpilibj2.command.button.Trigger
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine
 import frc.robot.commands.swerve.DriveManager
+import frc.robot.commands.vision.calibrateCameraMount
 import frc.robot.input.OI.process
 import frc.robot.subsystems.Arm
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Elevator
+import frc.robot.subsystems.Vision
 import frc.robot.utils.asSeconds
 import frc.robot.utils.getAlliance
 import frc.robot.utils.sec
@@ -47,6 +50,17 @@ object OI : SubsystemBase() {
      * controllers or [Flight][edu.wpi.first.wpilibj2.command.button.CommandJoystick].
      */
     fun configureBindings() {
+        val calibrationCamera = SendableChooser<String>()
+        Vision.cameras.forEachIndexed { index, camera ->
+            if (index == 0) calibrationCamera.setDefaultOption(camera.name, camera.name)
+            else calibrationCamera.addOption(camera.name, camera.name)
+        }
+        SmartDashboard.putData("CameraCalibration/Camera", calibrationCamera)
+        SmartDashboard.putData(
+            "CameraCalibration/Run",
+            calibrateCameraMount { calibrationCamera.selected },
+        )
+
         /** SysID */
         SmartDashboard.putData(
             "SysIdCommands/Drivetrain/DriveMotors",

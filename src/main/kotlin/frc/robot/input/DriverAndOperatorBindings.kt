@@ -93,12 +93,15 @@ fun OI.driverAndOperatorBindings() {
 
     // region Elevator
 
-    // Hold the trigger until the bottom switch is reached; releasing it aborts homing.
-    operatorController.button(7).whileTrue(Elevator.homeElevator())
-    operatorController.button(6).onTrue(Elevator.moveBy { Elevator.Constants.OPERATOR_STEP })
-    operatorController.button(4).onTrue(Elevator.moveBy { -Elevator.Constants.OPERATOR_STEP })
-    operatorController.button(8).onTrue(Elevator.moveTo { Elevator.Constants.MAX_HEIGHT })
-    operatorController.button(10).onTrue(Elevator.moveTo { Elevator.Constants.MIN_HEIGHT })
+    operatorController.button(7).whileTrue(Elevator.goToMaxHeight())
+    operatorController
+        .button(6)
+        .onTrue(Elevator.adjustTargetHeight { Elevator.Constants.OPERATOR_STEP })
+    operatorController
+        .button(4)
+        .onTrue(Elevator.adjustTargetHeight { -Elevator.Constants.OPERATOR_STEP })
+    operatorController.button(8).whileTrue(Elevator.goToTargetHeight())
+    operatorController.button(9).whileTrue(Elevator.goToIntakeHeight())
 
     // endregion
 }
