@@ -1,10 +1,10 @@
 package frc.robot.tools
 
-import edu.wpi.first.networktables.NetworkTableInstance
 import edu.wpi.first.networktables.NetworkTableEvent
+import edu.wpi.first.networktables.NetworkTableInstance
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.EnumSet
+import java.util.*
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -34,8 +34,11 @@ fun main(args: Array<String>) {
     }
     try {
         val waitUntil = System.nanoTime() + 10_000_000_000L
-        while (System.nanoTime() < waitUntil && latest.values.any { !it.get().isFinite() }) Thread.sleep(50)
-        check(latest.values.all { it.get().isFinite() }) { "Timed out waiting for all four encoder topics" }
+        while (System.nanoTime() < waitUntil && latest.values.any { !it.get().isFinite() }) Thread
+            .sleep(50)
+        check(latest.values.all { it.get().isFinite() }) {
+            "Timed out waiting for all four encoder topics"
+        }
 
         val sums = modules.associateWith { DoubleArray(3) }
         val end = System.nanoTime() + (seconds * 1_000_000_000L).toLong()
@@ -66,8 +69,8 @@ fun main(args: Array<String>) {
             val angle = (Math.toDegrees(atan2(sum[0], sum[1])) + 360) % 360
             val file = directory.resolve("$name.json")
             val content = Files.readString(file)
-            val match = offsetPattern.find(content)
-                ?: error("Missing absoluteEncoderOffset in $file")
+            val match =
+                offsetPattern.find(content) ?: error("Missing absoluteEncoderOffset in $file")
             updates[file] = content.replaceRange(match.range, "${match.groupValues[1]}$angle")
             println("$name: $angle degrees (${String.format("%.2f", sum[2])} seconds)")
         }

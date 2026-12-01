@@ -49,7 +49,8 @@ object PowerMonitor : SubsystemBase() {
 
     private val table = NetworkTableInstance.getDefault().getTable("PowerMonitor")
     private val voltagePublisher: DoublePublisher = table.getDoubleTopic("voltage").publish()
-    private val lowestVoltagePublisher: DoublePublisher = table.getDoubleTopic("lowestVoltage").publish()
+    private val lowestVoltagePublisher: DoublePublisher =
+        table.getDoubleTopic("lowestVoltage").publish()
     private val totalCurrentPublisher: DoublePublisher =
         table.getDoubleTopic("totalCurrent").publish()
     private val totalPowerPublisher: DoublePublisher = table.getDoubleTopic("totalPower").publish()
@@ -102,7 +103,7 @@ object PowerMonitor : SubsystemBase() {
         voltagePublisher.set(snap?.voltageVolts ?: Double.NaN)
         totalCurrentPublisher.set(snap?.totalCurrentAmps ?: Double.NaN)
         totalPowerPublisher.set(
-            if (snap != null) snap.voltageVolts * snap.totalCurrentAmps else Double.NaN
+            if (snap != null) snap.voltageVolts * snap.totalCurrentAmps else Double.NaN,
         )
         lowestVoltagePublisher.set(lowestVoltage?.`in`(Volts) ?: Double.NaN)
         channelsPublisher.set(snap?.currentsAmps ?: DoubleArray(0))
@@ -157,7 +158,7 @@ object PowerMonitor : SubsystemBase() {
     private fun powerAlerts(): List<Alerts.Alert> {
         if (!enabled)
             return listOf(
-                Alerts.Alert("PowerMonitor", "disabled by off-switch", Alerts.Level.WARNING)
+                Alerts.Alert("PowerMonitor", "disabled by off-switch", Alerts.Level.WARNING),
             )
         if (pdh == null)
             return listOf(Alerts.Alert(DEVICE_LABEL, "not present", Alerts.Level.ERROR))
@@ -170,7 +171,7 @@ object PowerMonitor : SubsystemBase() {
                     DEVICE_LABEL,
                     "unreachable on CAN ${Constants.PDH_CAN_ID}",
                     Alerts.Level.ERROR,
-                )
+                ),
             )
         val alerts = mutableListOf<Alerts.Alert>()
         val live = snap.faults

@@ -2,11 +2,11 @@ package frc.robot.subsystems
 
 import com.studica.frc.AHRS
 import edu.wpi.first.math.VecBuilder
-import edu.wpi.first.math.interpolation.TimeInterpolatableBuffer
 import edu.wpi.first.math.controller.PIDController
 import edu.wpi.first.math.geometry.Pose2d
 import edu.wpi.first.math.geometry.Pose3d
 import edu.wpi.first.math.geometry.Translation2d
+import edu.wpi.first.math.interpolation.TimeInterpolatableBuffer
 import edu.wpi.first.math.kinematics.ChassisSpeeds
 import edu.wpi.first.math.kinematics.SwerveModuleState
 import edu.wpi.first.networktables.NetworkTableInstance
@@ -439,7 +439,8 @@ object Drivetrain : SubsystemBase() {
         get() = swerveDrive.pose
 
     /** Odometry pose at a camera capture time, for latency-corrected calibration. */
-    fun poseAt(timestampSeconds: Double): Pose2d? = poseHistory.getSample(timestampSeconds).orElse(null)
+    fun poseAt(timestampSeconds: Double): Pose2d? =
+        poseHistory.getSample(timestampSeconds).orElse(null)
 
     /**
      * Returns the current pose of the robot relative to the field, or null until a vision

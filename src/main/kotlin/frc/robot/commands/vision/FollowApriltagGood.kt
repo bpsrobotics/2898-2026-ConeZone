@@ -109,6 +109,6 @@ fun followApriltagGood(apriltagId: Int, yToTag: Double = 0.0, xToTag: Double = 1
             Runnable {
                 subscription?.close()
                 Drivetrain.stop()
-            }
+            },
         )
 }

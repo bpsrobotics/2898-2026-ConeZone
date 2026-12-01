@@ -55,8 +55,7 @@ private object CameraMountCalibrationTuning {
         DashboardMeasure(MetersPerSecond, 0.35.metersPerSecond, "CameraCalibration")
     var maxTurnSpeed by
         DashboardMeasure(RadiansPerSecond, 0.8.radiansPerSecond, "CameraCalibration")
-    var minimumPairRotation: Angle by
-        DashboardMeasure(Degrees, 20.degrees, "CameraCalibration")
+    var minimumPairRotation: Angle by DashboardMeasure(Degrees, 20.degrees, "CameraCalibration")
     var maxTagAge: Time by DashboardMeasure(Seconds, 0.25.sec, "CameraCalibration")
     var maxTagAmbiguity by DashboardNumber(0.2, "CameraCalibration")
     var positionGain by DashboardNumber(1.5, "CameraCalibration")
@@ -66,8 +65,10 @@ private object CameraMountCalibrationTuning {
 private class CoordinateStats {
     var count = 0
         private set
+
     var mean = 0.0
         private set
+
     private var squaredDeviation = 0.0
 
     val standardDeviation: Double
@@ -156,7 +157,8 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
         if (
             Timer.getFPGATimestamp() - resultTimestamp >
                 CameraMountCalibrationTuning.maxTagAge.asSeconds
-        ) return
+        )
+            return
         val pose = Drivetrain.poseAt(resultTimestamp) ?: return
         val cameraToTag = target.bestCameraToTarget.translation
         if (!cameraToTag.x.isFinite() || !cameraToTag.y.isFinite() || !cameraToTag.z.isFinite())
@@ -224,8 +226,16 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
         val cameraYaw = camera?.robotToCamera?.rotation?.z ?: return ChassisSpeeds()
         val desiredHeading = (tag - pose.translation).angle.radians - cameraYaw
         return ChassisSpeeds(
-            MathUtil.clamp(error.x * CameraMountCalibrationTuning.positionGain, -maxSpeed, maxSpeed),
-            MathUtil.clamp(error.y * CameraMountCalibrationTuning.positionGain, -maxSpeed, maxSpeed),
+            MathUtil.clamp(
+                error.x * CameraMountCalibrationTuning.positionGain,
+                -maxSpeed,
+                maxSpeed,
+            ),
+            MathUtil.clamp(
+                error.y * CameraMountCalibrationTuning.positionGain,
+                -maxSpeed,
+                maxSpeed,
+            ),
             MathUtil.clamp(
                 MathUtil.angleModulus(desiredHeading - pose.rotation.radians) *
                     CameraMountCalibrationTuning.turnGain,

@@ -107,7 +107,7 @@ object Alerts : SubsystemBase() {
                 }
 
                 override fun getAlerts(): List<Alert> = check()
-            }
+            },
         )
     }
 
@@ -132,7 +132,7 @@ object Alerts : SubsystemBase() {
                                 source.alertLabel,
                                 "health monitor crashed: ${it.message}",
                                 Level.ERROR,
-                            )
+                            ),
                         )
                     }
             }

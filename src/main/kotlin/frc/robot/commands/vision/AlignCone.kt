@@ -254,6 +254,6 @@ fun alignCone(
                 subscription?.close()
                 Vision.pipeline = Vision.ConePipeline.DRIVER
                 Drivetrain.stop()
-            }
+            },
         )
 }

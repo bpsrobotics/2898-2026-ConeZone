@@ -29,19 +29,20 @@ object Arm : SubsystemBase() {
             inverted = true,
         )
 
-    private val sysId = SysIdRoutine(
-        SysIdRoutine.Config(),
-        SysIdRoutine.Mechanism(
-            { voltage -> motor.setVoltage(voltage.`in`(edu.wpi.first.units.Units.Volts)) },
-            { log ->
-                val entry = log.motor("arm")
-                entry.voltage(motor.lastControl.volts)
-                motor.position?.let(entry::angularPosition)
-                motor.velocity?.let(entry::angularVelocity)
-            },
-            this,
-        ),
-    )
+    private val sysId =
+        SysIdRoutine(
+            SysIdRoutine.Config(),
+            SysIdRoutine.Mechanism(
+                { voltage -> motor.setVoltage(voltage.`in`(edu.wpi.first.units.Units.Volts)) },
+                { log ->
+                    val entry = log.motor("arm")
+                    entry.voltage(motor.lastControl.volts)
+                    motor.position?.let(entry::angularPosition)
+                    motor.velocity?.let(entry::angularVelocity)
+                },
+                this,
+            ),
+        )
 
     init {
         defaultCommand = stop()

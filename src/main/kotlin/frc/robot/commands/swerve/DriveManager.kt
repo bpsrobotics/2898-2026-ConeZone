@@ -118,7 +118,7 @@ class DriveManager() : Command() {
                 vx ?: 0.0.metersPerSecond,
                 vy ?: 0.0.metersPerSecond,
                 omega ?: 0.0.radiansPerSecond,
-            )
+            ),
         )
     }
 }

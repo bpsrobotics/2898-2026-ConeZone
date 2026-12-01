@@ -115,7 +115,7 @@ fun ctreAlerts(
                 label,
                 "sticky faults recorded (field=0x${stickyBits.toString(16)})",
                 Level.STICKY,
-            )
+            ),
         )
     if (hasReset) alerts.add(Alert(label, "device has reset", Level.STICKY))
     return alerts

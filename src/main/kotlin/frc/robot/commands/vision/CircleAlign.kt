@@ -58,15 +58,16 @@ fun circleAlign(
             circlePID.calculate(
                 MathUtil.angleModulus(
                     Drivetrain.pose.translation.angleTo(targetCenter()).asRadians -
-                        angleProvider().asRadians
-                )
+                        angleProvider().asRadians,
+                ),
             )
         var distanceSpeed =
             distancePID.calculate(
-                Drivetrain.pose.translation.getDistance(targetCenter()) - desiredDistance().asMeters
+                Drivetrain.pose.translation.getDistance(targetCenter()) -
+                    desiredDistance().asMeters,
             )
         println(
-            Drivetrain.pose.translation.getDistance(targetCenter()) - desiredDistance().asMeters
+            Drivetrain.pose.translation.getDistance(targetCenter()) - desiredDistance().asMeters,
         )
 
         val deadzone = 0.01
@@ -107,6 +108,6 @@ fun circleAlign(
             Runnable {
                 Drivetrain.stop()
                 endLambda()
-            }
+            },
         )
 }

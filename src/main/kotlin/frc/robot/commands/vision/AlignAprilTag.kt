@@ -95,6 +95,6 @@ fun alignAprilTag(apriltagId: Int, yToTag: Double = 0.0): Command {
             Runnable {
                 subscription?.close()
                 Drivetrain.stop()
-            }
+            },
         )
 }

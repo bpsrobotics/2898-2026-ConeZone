@@ -40,7 +40,7 @@ fun alignOdometryContinuousBetter(
 
         var speed =
             translationPID.calculate(
-                Drivetrain.pose.translation.getDistance(targetPose2d.translation)
+                Drivetrain.pose.translation.getDistance(targetPose2d.translation),
             )
 
         if (speed.absoluteValue < alignOdometryContinuousDeadzone) speed = 0.0
