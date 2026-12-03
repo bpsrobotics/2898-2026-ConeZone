@@ -17,7 +17,7 @@ public final class ElevatorConstants {
 
     public static final int FOLLOWER_MOTOR_ID = 14;
 
-    public static final Distance MIN_HEIGHT_CM = Centimeters.of(20);
+    public static final Distance MIN_HEIGHT_CM = Centimeters.of(0);
     public static final Distance MAX_HEIGHT_CM = Centimeters.of(200);
 
     public static final LinearVelocity MAX_VELOCITY_M_S = MetersPerSecond.of(3.0);

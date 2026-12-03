@@ -2,19 +2,18 @@ package frc.robot.input
 
 import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj2.command.button.Trigger
+import edu.wpi.first.units.Units.Centimeters;
 import frc.robot.commands.swerve.CardinalAlign
 import frc.robot.commands.swerve.ResetGyroHold
 import frc.robot.commands.swerve.TeleopDrive
-import frc.robot.commands.vision.alignCone
+import frc.robot.subsystems.Intake.Intake;
 import frc.robot.subsystems.Drivetrain
+import frc.robot.subsystems.Elevator.Elevator;
 import frc.robot.subsystems.Vision
-import frc.robot.utils.degrees
-import frc.robot.utils.getAlliance
-import frc.robot.utils.opposite
-import frc.robot.utils.sec
 
-@Suppress("Unused")
 fun OI.driverAndOperatorBindings() {
+    val elevator =  Elevator();
+    val intake = Intake();
     // region Drivetrain
     // Hold to zero the gyro, with a firm rumble on fire. Usage while vision is enabled turns off
     // vision pose estimation and has a heavy rumble to signify this.
@@ -24,12 +23,22 @@ fun OI.driverAndOperatorBindings() {
     Drivetrain.defaultCommand =
         driveManager.alongWith(
             driveManager.defineDriver(
-                TeleopDrive({ -translationY }, { -translationX }, { -turn }, { rightTrigger })
-            )
+                TeleopDrive(
+                    { -translationY },
+                    { -translationX },
+                    { -turn },
+                    { rightTrigger },
+                ),
+            ),
         )
 
     // Lock pose: put the wheels in an X shape to make it harder for other robots to move ours
     driverController.x().debounce(0.2).whileTrue(Drivetrain.run { Drivetrain.lock() })
+
+    // Tower align: hold A to approach the selected tower, orbit with left X, and adjust distance
+    // with left Y. The robot keeps facing the tower.
+
+    // Hold angle: use PID to keep the robot at the same angle while right stick is clicked
 
     /**
      * B and Y: Cone alignment
@@ -37,27 +46,46 @@ fun OI.driverAndOperatorBindings() {
      * - Y alone: Bunnies
      * - both: opposite alliance
      */
-    driverController
+    /*driverController
         .b()
         .or(driverController.y())
         .whileTrue(
-            alignCone({
-                if (driverController.y().asBoolean) {
-                    if (driverController.b().asBoolean)
-                        Vision.ConePipeline.forAlliance(getAlliance())
-                    else Vision.ConePipeline.WHITE
-                } else Vision.ConePipeline.forAlliance(getAlliance().opposite())
-            })
-        )
+            alignCone(
+                {
+                    if (!driverController.y().asBoolean) {
+                        if (driverController.b().asBoolean)
+                            Vision.ConePipeline.forAlliance(getAlliance())
+                        else Vision.ConePipeline.WHITE
+                    } else Vision.ConePipeline.forAlliance(getAlliance().opposite())
+                },
+                { 0.5 },
+            ),
+        )*/
 
     // Gyro untrustworthy in teleop: DriveManager drops teleop to robot-oriented, so shake the
     // controller left-right-left-right until field-relative driving is back.
-    Trigger { DriverStation.isTeleop() && Drivetrain.enabled && !Drivetrain.fieldOrientedAvailable }
-        .onTrue(alternatingRumble().withTimeout(2.0.sec))
 
-    // Cardinal align: Turn to one of the 8 cardinal directions relative to the field
-    Trigger { driverController.hid.pov != -1 }
-        .whileTrue(driveManager.defineDriver(CardinalAlign { -driverController.hid.pov.degrees }))
+    // endregion
 
-    // endregion Drivetrain
+    // region Arm
+
+    operatorController.povUp().whileTrue(intake.rotateAt(1.0))
+    operatorController.povDown().whileTrue(intake.rotateAt(-1.0))
+
+
+    // endregion
+
+    // region Elevator
+
+    operatorController.button(7).whileTrue(elevator.moveTo(1.0))
+    operatorController
+        .button(6)
+        .onTrue(elevator.moveBy(Centimeters.of(5.0)))
+    operatorController
+        .button(4)
+        .onTrue(elevator.moveBy(Centimeters.of(-5.0)))
+    operatorController.button(8).whileTrue(elevator.moveTo(elevator.getTargetHeight()))
+    operatorController.button(9).whileTrue(elevator.moveTo(elevator.getTargetHeight()))
+
+    // endregion
 }

@@ -3,10 +3,12 @@ package frc.robot.subsystems.Elevator;
 import static frc.robot.subsystems.Elevator.ElevatorConstants.*;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import edu.wpi.first.wpilibj2.command.Command.InterruptionBehavior;
 import edu.wpi.first.math.controller.ElevatorFeedforward;
 import edu.wpi.first.math.controller.ProfiledPIDController;
 import edu.wpi.first.units.measure.Distance;
 import edu.wpi.first.wpilibj.DigitalInput;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.Encoder;
 import edu.wpi.first.math.*;
 import com.revrobotics.PersistMode;
@@ -64,6 +66,10 @@ public class Elevator extends SubsystemBase {
         leadMotor.set(0.0);
     }
 
+    public Distance getTargetHeight() {
+        return this.targetHeight;
+    }
+
     /**
      * Clamps an input Distance's magnitude between MIN_HEIGHT_CM and MAX_HEIGHT_CM.
      */
@@ -115,18 +121,22 @@ public class Elevator extends SubsystemBase {
      * Homes the elevator and resets encoder when plant triggers bottom limit
      * switch.
      */
+
     public Command homeElevator() {
-        return runOnce(
+        return run(
                 () -> {
                     leadMotor.setVoltage(-0.1);
                 }).until(
-                        () -> bottomLimitSwitch.get())
+                        () -> bottomLimitSwitch.get() || DriverStation.isEStopped())
                 .finallyDo(
-                        () -> {
+                        (boolean interrupted) -> {
                             leadMotor.set(0.0);
-                            encoder.reset();
-                            isHomed = true;
-                        });
+                            if (!interrupted && bottomLimitSwitch.get()) {
+                                encoder.reset();
+                                isHomed = true;
+                            }
+                        })
+                .withInterruptBehavior(InterruptionBehavior.kCancelIncoming);
     }
 
     /**
@@ -157,8 +167,15 @@ public class Elevator extends SubsystemBase {
                 }).until(() -> isAtPosition(targetPosition));
     }
 
+    public Command moveTo(double targetPosition) {
+        return run(
+                () -> {
+                    setPosition(targetPosition);
+                }).until(() -> isAtPosition(targetPosition));
+    }
+
     public Command moveBy(Distance distanceToMove) {
-        return runOnce(
+        return run(
                 () -> {
                     Distance temp = Centimeters.of(MathUtil.clamp(
                             targetHeight.magnitude() + distanceToMove.magnitude(),
