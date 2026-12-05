@@ -33,6 +33,8 @@ public class Intake extends SubsystemBase {
      * speed of the motor accordingly.
      * Please note that the input is clamped to a valid value via the
      * MathUtils.clamp method.
+     * 
+     * @author Infinaut
      */
     private void setSpeed(double speed) {
         double temp = MathUtil.clamp(speed, -1.0, 1.0);
