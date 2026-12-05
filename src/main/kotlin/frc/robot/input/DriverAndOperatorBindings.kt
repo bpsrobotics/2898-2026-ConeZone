@@ -6,14 +6,13 @@ import edu.wpi.first.units.Units.Centimeters;
 import frc.robot.commands.swerve.CardinalAlign
 import frc.robot.commands.swerve.ResetGyroHold
 import frc.robot.commands.swerve.TeleopDrive
-import frc.robot.subsystems.Intake.Intake;
+import frc.robot.subsystems.Intake;
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Elevator.Elevator;
 import frc.robot.subsystems.Vision
 
 fun OI.driverAndOperatorBindings() {
     val elevator =  Elevator();
-    val intake = Intake();
     // region Drivetrain
     // Hold to zero the gyro, with a firm rumble on fire. Usage while vision is enabled turns off
     // vision pose estimation and has a heavy rumble to signify this.
@@ -69,8 +68,8 @@ fun OI.driverAndOperatorBindings() {
 
     // region Arm
 
-    operatorController.povUp().whileTrue(intake.rotateAt(1.0))
-    operatorController.povDown().whileTrue(intake.rotateAt(-1.0))
+    operatorController.povUp().whileTrue(Intake.getInstance().rotateAt(1.0))
+    operatorController.povDown().whileTrue(Intake.getInstance().rotateAt(-1.0))
 
 
     // endregion

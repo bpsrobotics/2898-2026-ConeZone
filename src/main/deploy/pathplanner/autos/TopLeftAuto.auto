@@ -5,15 +5,21 @@
     "data": {
       "commands": [
         {
-          "type": "path",
+          "type": "named",
           "data": {
-            "pathName": "Example Path"
+            "name": "raiseElevatorToAutoHeight"
           }
         },
         {
           "type": "named",
           "data": {
-            "name": null
+            "name": "topLeftTower"
+          }
+        },
+        {
+          "type": "named",
+          "data": {
+            "name": "outtakeCone"
           }
         }
       ]

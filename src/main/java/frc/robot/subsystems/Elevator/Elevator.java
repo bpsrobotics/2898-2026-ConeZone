@@ -21,7 +21,7 @@ import static edu.wpi.first.units.Units.Centimeters;
 import edu.wpi.first.wpilibj.smartdashboard.*;
 
 public class Elevator extends SubsystemBase {
-
+    private static final Elevator INSTANCE = new Elevator();
     // Elevator motor configuration
     private final SparkMax leadMotor = new SparkMax(ELEVATOR_LEADER_MOTOR_ID, MotorType.kBrushless);
     private final SparkMax followerMotorA = new SparkMax(FOLLOWER_MOTOR_ID, MotorType.kBrushless);
@@ -90,8 +90,7 @@ public class Elevator extends SubsystemBase {
     /** Sets the position of the motor given a Distance value in centimeters. */
 
     public void setPosition(Distance positionCentimeters) {
-        // TODO: Use Alerts subsystem to output warning message that elevator is not yet
-        // homed
+
         if (!isHomed)
             return;
         positionCentimeters = clampToValidHeight(positionCentimeters);
@@ -203,4 +202,7 @@ public class Elevator extends SubsystemBase {
         });
     }
 
+    public static Elevator getInstance() {
+        return Elevator.INSTANCE;
+    }
 }

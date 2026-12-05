@@ -1,4 +1,4 @@
-package frc.robot.subsystems.PathPlanning;
+package frc.robot.subsystems;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -15,13 +15,13 @@ import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.*;
-import frc.robot.subsystems.Drivetrain;
 
-public class PathPlanning extends SubsystemBase {
-    public static AutoBuilder auto = new AutoBuilder();
-    private Map<String, Pose2d> keyPoses = new HashMap<>();
+public class Pathfinder extends SubsystemBase {
+    private static final Pathfinder INSTANCE = new Pathfinder();
+    public Map<String, Pose2d> keyPoses = new HashMap<>();
+    private PathConstraints constraints = new PathConstraints(5.0, 1.0, 2.0, 3.0);
 
-    public PathPlanning() {
+    public Pathfinder() {
         RobotConfig config = null;
         keyPoses.put("Top left tower station", new Pose2d(3.8, 6.8, new Rotation2d(90.0)));
         keyPoses.put("Center left tower station", new Pose2d(1.9, 4.1, new Rotation2d(180.0)));
@@ -30,7 +30,7 @@ public class PathPlanning extends SubsystemBase {
         keyPoses.put("Bottom center tower station", new Pose2d(8.35, 1.4, new Rotation2d(270.0)));
         keyPoses.put("Top right tower station", new Pose2d(12.85, 6.8, new Rotation2d(90.0)));
         keyPoses.put("Center right tower station", new Pose2d(14.8, 4.1, new Rotation2d(0.0)));
-        keyPoses.put("Top right tower station", new Pose2d(12.85, 1.4, new Rotation2d(0.0)));
+        keyPoses.put("Bottom right tower station", new Pose2d(12.85, 1.4, new Rotation2d(0.0)));
         try {
             config = RobotConfig.fromGUISettings();
         } catch (Exception e) {
@@ -58,7 +58,15 @@ public class PathPlanning extends SubsystemBase {
                 this);
     }
 
-    Command pathfindThenFollowPath(String path, PathConstraints constraints) {
+    public static Pathfinder getInstance() {
+        return Pathfinder.INSTANCE;
+    }
+
+    public PathConstraints getConstraints() {
+        return this.constraints;
+    }
+
+    public Command pathfindThenFollowPath(String path, PathConstraints constraints) {
 
         PathPlannerPath loadedPath;
 
@@ -72,7 +80,7 @@ public class PathPlanning extends SubsystemBase {
         return AutoBuilder.pathfindThenFollowPath(loadedPath, constraints);
     }
 
-    Command pathfindCommandTo(Pose2d targetPose, PathConstraints constraints) {
-        return AutoBuilder.pathfindToPose(targetPose, constraints);
+    public Command pathfindCommandTo(Pose2d targetPose) {
+        return AutoBuilder.pathfindToPose(targetPose, this.constraints);
     }
 }

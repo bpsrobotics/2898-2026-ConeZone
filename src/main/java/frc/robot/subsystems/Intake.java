@@ -1,6 +1,4 @@
-package frc.robot.subsystems.Intake;
-
-import static frc.robot.subsystems.Intake.IntakeConstants.*;
+package frc.robot.subsystems;
 
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
@@ -10,9 +8,13 @@ import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.SparkLowLevel.MotorType;
 import com.revrobotics.spark.config.SparkMaxConfig;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
+
+import static frc.robot.subsystems.IntakeConstants.*;
+
 import com.revrobotics.PersistMode;
 
 public class Intake extends SubsystemBase {
+    private static final Intake INSTANCE = new Intake();
     private final SparkMax intakeMotor = new SparkMax(INTAKE_MOTOR_ID, MotorType.kBrushless);
     private final SparkMaxConfig intakeMotorConfig = new SparkMaxConfig();
 
@@ -36,7 +38,7 @@ public class Intake extends SubsystemBase {
      * 
      * @author Infinaut
      */
-    private void setSpeed(double speed) {
+    public void setSpeed(double speed) {
         double temp = MathUtil.clamp(speed, -1.0, 1.0);
         intakeMotor.set(temp);
     }
@@ -49,5 +51,9 @@ public class Intake extends SubsystemBase {
 
     public void stop() {
         setSpeed(0.0);
+    }
+
+    public static Intake getInstance() {
+        return Intake.INSTANCE;
     }
 }
