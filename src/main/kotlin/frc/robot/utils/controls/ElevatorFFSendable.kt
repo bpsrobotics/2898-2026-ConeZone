@@ -11,5 +11,6 @@ class ElevatorFFSendable(private val feedforward: ElevatorFeedforward) : Sendabl
         builder.addDoubleProperty("kS", feedforward::getKs, feedforward::setKs)
         builder.addDoubleProperty("kG", feedforward::getKg, feedforward::setKg)
         builder.addDoubleProperty("kV", feedforward::getKv, feedforward::setKv)
+        builder.addDoubleProperty("kA", feedforward::getKa, feedforward::setKa)
     }
 }

@@ -98,12 +98,12 @@ fun main(args: Array<String>) {
         }
         val updates = sources.associate { (file, groups) ->
             val text = StringBuilder(Files.readString(file))
-            for (group in groups.sortedByDescending(Gains::start)) {
+            for ((topic, properties, start, end) in groups.sortedByDescending(Gains::start)) {
                 val numbers =
-                    group.properties.joinToString(", ") {
-                        values.getValue("${group.topic}/$it").toString()
+                    properties.joinToString(", ") {
+                        values.getValue("$topic/$it").toString()
                     }
-                text.replace(group.start, group.end, "($numbers)")
+                text.replace(start, end, "($numbers)")
             }
             file to text.toString()
         }

@@ -66,7 +66,7 @@ object Elevator : SubsystemBase() {
         val PID_GAINS = PIDConstants(23.166, 0.0, 1.7529)
 
         @LiveGains("/SmartDashboard/Elevator/FF", "kS,kG,kV,kA")
-        val FF_GAINS = ElevatorFeedForwardConstants(0.27524, 0.10578, 3.033, 0.21036)
+        val FF_GAINS = ElevatorFeedForwardConstants(0.27524, 0.1532, 3.033, 0.21036)
 
         // Tolerance for position
         var POS_TOLERANCE: Distance by DashboardMeasure(Meters, 0.5.inches, "Elevator")
@@ -256,7 +256,7 @@ object Elevator : SubsystemBase() {
         leadMotor.set(-0.2)
     }
         .until { (leadMotor.linearVelocity ?: 0.0.metersPerSecond) < stopThreshold }
-        .withTimeout(0.4)
+        .withTimeout(0.3)
         .andThen(
             run { leadMotor.set(-0.2) }
                 .until { (leadMotor.linearVelocity ?: 0.0.metersPerSecond) >= stopThreshold },
@@ -268,7 +268,6 @@ object Elevator : SubsystemBase() {
             ) {
                 // encoder.reset()
                 isHomed = leadMotor.encoder?.setPosition(0.0) == REVLibError.kOk
-                targetHeight = Constants.MIN_HEIGHT
                 pid.reset(Constants.MIN_HEIGHT.asMeters)
             }
         }
@@ -284,7 +283,13 @@ object Elevator : SubsystemBase() {
         )
 
     fun goToBottom(): Command =
-        homeElevator().onlyIf { !isHomed }.andThen(goTo { Constants.MIN_HEIGHT })
+        homeElevator()
+            .onlyIf { !isHomed }
+            .andThen(
+                goTo { Constants.MIN_HEIGHT }.until { isAtPosition(Constants.MIN_HEIGHT) },
+                homeElevator(),
+                goTo { Constants.MIN_HEIGHT },
+            )
 
     fun goToMaxHeight(): Command = goTo { Constants.MAX_HEIGHT }
 
@@ -433,8 +438,8 @@ object Elevator : SubsystemBase() {
                         }
                     }
                     GravityPhase.RETURN -> {
-                        stop()
-                        if (bottomLimitSwitch.get()) {
+                        leadMotor.setVoltage(-0.2)
+                        if ((leadMotor.linearVelocity ?: 0.0.metersPerSecond) >= stopThreshold) {
                             volts = 0.0
                             upThreshold = 0.0
                             riseStart = position
@@ -456,7 +461,7 @@ object Elevator : SubsystemBase() {
                 failure = ""
                 phase = GravityPhase.FAILED
                 SmartDashboard.putNumber("Elevator/Gravity/estimateVolts", Double.NaN)
-                if (!isHomed || !bottomLimitSwitch.get()) {
+                if (!isHomed || !isAtPosition(Constants.MIN_HEIGHT)) {
                     failure = "home the elevator at the bottom before analysis"
                 } else if (leadMotor.dashboardControl || followerMotor.dashboardControl) {
                     failure = "disable direct motor dashboard control before analysis"

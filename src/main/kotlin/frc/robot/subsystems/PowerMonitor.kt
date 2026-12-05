@@ -128,7 +128,31 @@ object PowerMonitor : SubsystemBase() {
         val currentsAmps: DoubleArray,
         val faults: PowerDistributionFaults,
         val stickyFaults: PowerDistributionStickyFaults,
-    )
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (javaClass != other?.javaClass) return false
+
+            other as Snapshot
+
+            if (voltageVolts != other.voltageVolts) return false
+            if (totalCurrentAmps != other.totalCurrentAmps) return false
+            if (!currentsAmps.contentEquals(other.currentsAmps)) return false
+            if (faults != other.faults) return false
+            if (stickyFaults != other.stickyFaults) return false
+
+            return true
+        }
+
+        override fun hashCode(): Int {
+            var result = voltageVolts.hashCode()
+            result = 31 * result + totalCurrentAmps.hashCode()
+            result = 31 * result + currentsAmps.contentHashCode()
+            result = 31 * result + faults.hashCode()
+            result = 31 * result + stickyFaults.hashCode()
+            return result
+        }
+    }
 
     private fun readSnapshot(): Snapshot? {
         if (!enabled) return null
