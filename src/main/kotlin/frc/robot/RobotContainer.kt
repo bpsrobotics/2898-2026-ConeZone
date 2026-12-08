@@ -13,6 +13,10 @@ import com.pathplanner.lib.path.GoalEndState
 import com.pathplanner.lib.path.PathPlannerPath
 import com.pathplanner.lib.path.Waypoint
 
+import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
+import edu.wpi.first.wpilibj.smartdashboard.SendableChooser
+import edu.wpi.first.wpilibj2.command.Command
+
 import frc.robot.input.OI
 import frc.robot.input.driverAndOperatorBindings
 import frc.robot.subsystems.Alerts
@@ -35,6 +39,9 @@ class RobotContainer {
     // Replace with CommandPS4Controller or CommandJoystick if needed
 
     /** The container for the robot. Contains subsystems, OI devices, and commands. */
+
+    private val autoChooser: SendableChooser<Command>
+
     init {
         
         
@@ -99,10 +106,11 @@ class RobotContainer {
 
         initializeObjects()
 
-        Autos.addAutos()
+        autoChooser = AutoBuilder.buildAutoChooser();
 
         OI.driverAndOperatorBindings()
         OI.configureBindings()
+        SmartDashboard.putData("Available Autos", autoChooser)
     }
 
     /**
@@ -115,5 +123,9 @@ class RobotContainer {
         Drivetrain
         Vision
         PowerMonitor
-    }   
+    }
+
+    public fun getAutonomousCommand() : Command {
+        return autoChooser.getSelected();
+    }
 }

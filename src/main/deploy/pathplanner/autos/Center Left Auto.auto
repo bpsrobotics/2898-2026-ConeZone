@@ -1,0 +1,31 @@
+{
+  "version": "2025.0",
+  "command": {
+    "type": "sequential",
+    "data": {
+      "commands": [
+        {
+          "type": "named",
+          "data": {
+            "name": "raiseElevatorToAutoHeight"
+          }
+        },
+        {
+          "type": "named",
+          "data": {
+            "name": "centerLeftTower"
+          }
+        },
+        {
+          "type": "named",
+          "data": {
+            "name": "outtakeCone"
+          }
+        }
+      ]
+    }
+  },
+  "resetOdom": true,
+  "folder": null,
+  "choreoAuto": false
+}
