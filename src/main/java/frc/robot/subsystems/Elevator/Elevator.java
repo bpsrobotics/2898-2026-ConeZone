@@ -50,6 +50,8 @@ public class Elevator extends SubsystemBase {
         resetConfig.smartCurrentLimit(40);
         resetConfig.voltageCompensation(12);
 
+        followerConfig.apply(resetConfig);
+
         pid.setTolerance(0.5);
 
         configureMotors();
@@ -58,7 +60,7 @@ public class Elevator extends SubsystemBase {
     /** Sets motor controller settings in the event of rewrite. */
     private void configureMotors() {
         leadMotor.configure(resetConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
-        followerMotorA.configure(resetConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
+        followerMotorA.configure(followerConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
     }
 
     /** Stops elevator by setting lead motor speed to 0.0 */
@@ -75,9 +77,9 @@ public class Elevator extends SubsystemBase {
      */
     public Distance clampToValidHeight(Distance inputPosition) {
         Distance dist = Centimeters.of(
-                MathUtil.clamp(inputPosition.magnitude(),
-                        MIN_HEIGHT_CM.magnitude(),
-                        MAX_HEIGHT_CM.magnitude()));
+                MathUtil.clamp(inputPosition.in(Centimeters),
+                        MIN_HEIGHT_CM.in(Centimeters),
+                        MAX_HEIGHT_CM.in(Centimeters)));
 
         return dist;
     }
@@ -95,8 +97,8 @@ public class Elevator extends SubsystemBase {
             return;
         positionCentimeters = clampToValidHeight(positionCentimeters);
         targetHeight = positionCentimeters;
-        pid.setGoal(positionCentimeters.magnitude());
-        double pidOutput = pid.calculate(getPos().magnitude());
+        pid.setGoal(positionCentimeters.in(Centimeters));
+        double pidOutput = pid.calculate(getPos().in(Centimeters));
         double ffOutput = elevatorFeedforward.calculate(pid.getSetpoint().velocity);
         SmartDashboard.putNumber("PID output: ", pidOutput);
         SmartDashboard.putNumber("Feedforward output: ", ffOutput);
@@ -112,7 +114,8 @@ public class Elevator extends SubsystemBase {
      */
     public void setPosition(double position) {
         Distance scaled = Centimeters
-                .of(position * (MAX_HEIGHT_CM.magnitude() - MIN_HEIGHT_CM.magnitude()) + MIN_HEIGHT_CM.magnitude());
+                .of(position * (MAX_HEIGHT_CM.in(Centimeters) - MIN_HEIGHT_CM.in(Centimeters))
+                        + MIN_HEIGHT_CM.in(Centimeters));
         setPosition(scaled);
     }
 
@@ -124,8 +127,10 @@ public class Elevator extends SubsystemBase {
     public Command homeElevator() {
         return run(
                 () -> {
-                    leadMotor.setVoltage(-0.1);
-                }).until(
+                    leadMotor.set(-0.2);
+                })
+                .beforeStarting(() -> pid.reset(getPos().in(Centimeters)))
+                .until(
                         () -> bottomLimitSwitch.get() || DriverStation.isEStopped())
                 .finallyDo(
                         (boolean interrupted) -> {
@@ -143,8 +148,9 @@ public class Elevator extends SubsystemBase {
      * position.
      */
     public boolean isAtPosition(Distance positionCentimeters) {
-        return (pid.atGoal() &&
-                Math.abs(MAX_HEIGHT_CM.magnitude() - positionCentimeters.magnitude()) <= POS_TOLERANCE.magnitude());
+        return pid.atGoal() &&
+                Math.abs(getPos().in(Centimeters) - positionCentimeters.in(Centimeters)) <= POS_TOLERANCE
+                        .in(Centimeters);
     }
 
     /**
@@ -152,52 +158,41 @@ public class Elevator extends SubsystemBase {
      * position.
      */
     public boolean isAtPosition(double position) {
-        return (pid.atGoal() &&
-                Math.abs(MAX_HEIGHT_CM.magnitude()
-                        - ((((MAX_HEIGHT_CM.magnitude() - MIN_HEIGHT_CM.magnitude())) * position))
-                        + MIN_HEIGHT_CM.magnitude()) <= POS_TOLERANCE.magnitude());
+        double targetCm = position * (MAX_HEIGHT_CM.in(Centimeters) - MIN_HEIGHT_CM.in(Centimeters))
+                + MIN_HEIGHT_CM.in(Centimeters);
+        return isAtPosition(Centimeters.of(targetCm));
     }
 
     /** Move to target height in centimeters. */
     public Command moveTo(Distance targetPosition) {
-        return runOnce(
-                () -> {
-                    setPosition(targetPosition.magnitude());
-                }).until(() -> isAtPosition(targetPosition));
+        return run(() -> {
+            setPosition(targetPosition);
+        })
+                .beforeStarting(() -> {
+                    pid.reset(getPos().magnitude());
+                })
+                .until(() -> isAtPosition(targetPosition));
     }
 
     public Command moveTo(double targetPosition) {
-        return run(
-                () -> {
-                    setPosition(targetPosition);
-                }).until(() -> isAtPosition(targetPosition));
+        return run(() -> {
+            setPosition(targetPosition);
+        })
+                .beforeStarting(() -> {
+                    pid.reset(getPos().magnitude());
+                })
+                .until(() -> isAtPosition(targetPosition));
     }
 
     public Command moveBy(Distance distanceToMove) {
-        return run(
-                () -> {
-                    Distance temp = Centimeters.of(MathUtil.clamp(
-                            targetHeight.magnitude() + distanceToMove.magnitude(),
-                            MIN_HEIGHT_CM.magnitude(),
-                            MAX_HEIGHT_CM.magnitude()));
-                    setPosition(temp);
-                }).until(() -> isAtPosition(targetHeight));
-    }
-
-    /** Homes the elevator so accurate hieght measurements can be made. */
-    public Command home() {
-        return runOnce(() -> {
-            leadMotor.set(-0.1);
-        })
-                .until(() -> bottomLimitSwitch.get())
-                .finallyDo(() -> {
-                    stop();
-                    encoder.reset();
-                });
+        return defer(() -> {
+            Distance newTarget = clampToValidHeight(targetHeight.plus(distanceToMove));
+            return moveTo(newTarget);
+        });
     }
 
     public Command holdPosition() {
-        return runOnce(() -> {
+        return run(() -> {
             setPosition(targetHeight);
         });
     }

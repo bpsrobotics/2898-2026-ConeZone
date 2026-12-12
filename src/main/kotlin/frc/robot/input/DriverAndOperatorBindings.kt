@@ -12,7 +12,6 @@ import frc.robot.subsystems.Elevator.Elevator;
 import frc.robot.subsystems.Vision
 
 fun OI.driverAndOperatorBindings() {
-    val elevator =  Elevator();
     // region Drivetrain
     // Hold to zero the gyro, with a firm rumble on fire. Usage while vision is enabled turns off
     // vision pose estimation and has a heavy rumble to signify this.
@@ -76,15 +75,15 @@ fun OI.driverAndOperatorBindings() {
 
     // region Elevator
 
-    operatorController.button(7).whileTrue(elevator.moveTo(1.0))
+    operatorController.button(7).whileTrue(Elevator.getInstance().moveTo(1.0))
     operatorController
         .button(6)
-        .onTrue(elevator.moveBy(Centimeters.of(5.0)))
+        .onTrue(Elevator.getInstance().moveBy(Centimeters.of(5.0)))
     operatorController
         .button(4)
-        .onTrue(elevator.moveBy(Centimeters.of(-5.0)))
-    operatorController.button(8).whileTrue(elevator.moveTo(elevator.getTargetHeight()))
-    operatorController.button(9).whileTrue(elevator.moveTo(elevator.getTargetHeight()))
+        .onTrue(Elevator.getInstance().moveBy(Centimeters.of(-5.0)))
+    operatorController.button(8).whileTrue(Elevator.getInstance().moveTo(Elevator.getInstance().getTargetHeight()))
+    operatorController.button(9).whileTrue(Elevator.getInstance().moveTo(Elevator.getInstance().getTargetHeight()))
 
     // endregion
 }
