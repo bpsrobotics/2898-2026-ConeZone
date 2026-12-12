@@ -6,10 +6,10 @@ import edu.wpi.first.networktables.IntegerPublisher
 import edu.wpi.first.networktables.NetworkTableInstance
 import edu.wpi.first.networktables.StringPublisher
 import edu.wpi.first.wpilibj.DriverStation
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.Commands
 import edu.wpi.first.wpilibj2.command.SubsystemBase
+import frc.robot.utils.NetworkTableDashboard
 
 /**
  * Centralized robot health registry.
@@ -26,8 +26,7 @@ import edu.wpi.first.wpilibj2.command.SubsystemBase
  * - `Alerts/clearFaults`: set to `true` from a dashboard to call `clearFaults` (or equivalent) on
  *   every registered source. Automatically reset to `false` once handled.
  *
- * Note: these live at the NT root (`/Alerts/...`) via `getTable`, not under `/SmartDashboard`
- * (where the `Dashboard*` tunables and `putData` buttons live). Read them from the same tree.
+ * Alert topics and buttons share the `/Alerts` table.
  */
 object Alerts : SubsystemBase() {
     enum class Level {
@@ -80,7 +79,7 @@ object Alerts : SubsystemBase() {
 
     init {
         clearFaultsPublisher.set(false)
-        SmartDashboard.putData("Alerts/ClearFaults", clearAllFaultsCommand())
+        NetworkTableDashboard.putData("Alerts/ClearFaults", clearAllFaultsCommand())
     }
 
     /** Registers a health source. Duplicate labels are replaced. */

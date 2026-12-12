@@ -17,11 +17,11 @@ import edu.wpi.first.units.measure.LinearAcceleration
 import edu.wpi.first.units.measure.LinearVelocity
 import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.InstantCommand
 import frc.robot.commands.autos.simpleDriveAuto
 import frc.robot.subsystems.Drivetrain
+import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.asKilograms
 import frc.robot.utils.asMeters
 import frc.robot.utils.controls.PIDConstants
@@ -77,7 +77,7 @@ object Autos {
     fun addAutos() {
         autoCommandChooser.setDefaultOption("No Auto", InstantCommand())
         autos.forEach { (name, command) -> autoCommandChooser.addOption(name, command) }
-        SmartDashboard.putData("Auto Chooser", autoCommandChooser)
+        NetworkTableDashboard.putData("Auto Chooser", autoCommandChooser)
     }
 
     init {

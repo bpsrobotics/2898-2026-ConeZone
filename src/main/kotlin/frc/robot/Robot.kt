@@ -11,6 +11,7 @@ import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.CommandScheduler
 import edu.wpi.first.wpilibj2.command.InstantCommand
 import frc.robot.subsystems.Vision
+import frc.robot.utils.NetworkTableDashboard
 
 /**
  * The VM is configured to automatically run this class, and to call the functions corresponding to
@@ -45,8 +46,8 @@ class Robot : TimedRobot() {
      * This function is called every 20 ms, no matter the mode. Use this for items like diagnostics
      * that you want ran during disabled, autonomous, teleoperated and test.
      *
-     * This runs after the mode specific periodic functions, but before LiveWindow and
-     * SmartDashboard integrated updating.
+     * This runs after the mode-specific periodic functions and updates NetworkTableDashboard
+     * sendables after the command scheduler runs.
      */
     override fun robotPeriodic() {
         // Runs the Scheduler.  This is responsible for polling buttons, adding newly-scheduled
@@ -54,6 +55,7 @@ class Robot : TimedRobot() {
         // and running subsystem periodic() methods.  This must be called from the robot's periodic
         // block in order for anything in the Command-based framework to work.
         commandScheduler.run()
+        NetworkTableDashboard.updateValues()
     }
 
     /** This function is called once each time the robot enters Disabled mode. */
@@ -65,10 +67,6 @@ class Robot : TimedRobot() {
 
     /** This autonomous runs the autonomous command selected by your [RobotContainer] class. */
     override fun autonomousInit() {
-        //        if( SmartDashboard.getBoolean("/Auto/UseMovementAuto", false)) {
-        //        autoCommand = TopTenAutosThatMove()
-        //        autoCommand.schedule()
-
         autoCommand = Autos.autonomousCommand
         autoCommand.let { CommandScheduler.getInstance().schedule(autoCommand) }
     }

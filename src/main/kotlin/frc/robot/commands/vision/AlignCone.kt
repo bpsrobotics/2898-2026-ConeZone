@@ -6,24 +6,24 @@ import edu.wpi.first.units.Units
 import edu.wpi.first.units.Units.Degrees
 import edu.wpi.first.units.measure.AngularVelocity
 import edu.wpi.first.wpilibj.Timer
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import edu.wpi.first.wpilibj2.command.Command
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Vision
 import frc.robot.utils.MovingAverage
+import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.asRadians
 import frc.robot.utils.controls.toPID
 import frc.robot.utils.convert
 import frc.robot.utils.degrees
 import frc.robot.utils.getAlliance
 import frc.robot.utils.radiansPerSecond
-import org.photonvision.targeting.PhotonTrackedTarget
-import org.photonvision.targeting.TargetCorner
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.absoluteValue
 import kotlin.math.hypot
 import kotlin.math.sign
+import org.photonvision.targeting.PhotonTrackedTarget
+import org.photonvision.targeting.TargetCorner
 
 private val alignConeRotationPID = Drivetrain.Constants.ROTATION_PID.toPID()
 
@@ -151,7 +151,7 @@ private fun targetIsUpright(target: PhotonTrackedTarget): Boolean {
     val circularity =
         if (totalPerimeter > 0) (4.0 * PI * area) / (totalPerimeter * totalPerimeter) else 0.0
     println("n: $n, totalArea: $totalArea, totalPerimeter: $totalPerimeter")
-    SmartDashboard.putNumber("AlignCone/circularity", circularity)
+    NetworkTableDashboard.putNumber("AlignCone/circularity", circularity)
     if (circularity > CONE_CIRCULARITY_THRESHOLD) return false
 
     val chord = findLongestChord(corners) ?: return false
@@ -159,7 +159,7 @@ private fun targetIsUpright(target: PhotonTrackedTarget): Boolean {
         Translation2d(chord.point2.x - chord.point1.x, chord.point2.y - chord.point1.y)
             .angle
             .measure
-    SmartDashboard.putNumber("AlignCone/chordAngle", angle.convert(Degrees))
+    NetworkTableDashboard.putNumber("AlignCone/chordAngle", angle.convert(Degrees))
     return (45.degrees <= angle && angle <= 135.degrees) ||
         (225.degrees <= angle && angle <= 315.degrees)
 }
@@ -221,10 +221,10 @@ fun alignCone(
                     }
                     // The pipelines are largest-first, but pick explicitly so ordering changes are
                     // harmless.
-                    SmartDashboard.putBoolean("AlignCone/haveTarget", result.hasTargets())
+                    NetworkTableDashboard.putBoolean("AlignCone/haveTarget", result.hasTargets())
                     val largest =
                         result.targets.filter { targetIsUpright(it) }.maxByOrNull { it.area }
-                    SmartDashboard.putBoolean("AlignCone/haveUprightTarget", largest != null)
+                    NetworkTableDashboard.putBoolean("AlignCone/haveUprightTarget", largest != null)
                     if (largest == null) return@onConeResult
                     val now = timer.get()
                     val yaw = largest.yaw.degrees.asRadians

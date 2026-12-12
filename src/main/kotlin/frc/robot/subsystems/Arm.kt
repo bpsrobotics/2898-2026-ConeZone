@@ -2,11 +2,11 @@ package frc.robot.subsystems
 
 import com.revrobotics.spark.SparkLowLevel.MotorType
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.SubsystemBase
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine
 import frc.robot.utils.InvertibleDigitalInput
+import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.SparkWrapper
 import frc.robot.utils.volts
 
@@ -49,7 +49,7 @@ object Arm : SubsystemBase() {
     }
 
     override fun periodic() {
-        SmartDashboard.putBoolean("Arm/presence", presenceSensor.get())
+        NetworkTableDashboard.putBoolean("Arm/presence", presenceSensor.get())
     }
 
     fun stop(): Command = runOnce { motor.stopMotor() }

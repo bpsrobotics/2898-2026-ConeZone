@@ -16,12 +16,12 @@ import edu.wpi.first.units.measure.Distance
 import edu.wpi.first.units.measure.LinearVelocity
 import edu.wpi.first.units.measure.Time
 import edu.wpi.first.wpilibj.Timer
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import edu.wpi.first.wpilibj2.command.Command
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Vision
 import frc.robot.utils.DashboardMeasure
 import frc.robot.utils.DashboardNumber
+import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.asMeters
 import frc.robot.utils.asRadians
 import frc.robot.utils.asSeconds
@@ -33,12 +33,12 @@ import frc.robot.utils.meters
 import frc.robot.utils.metersPerSecond
 import frc.robot.utils.radiansPerSecond
 import frc.robot.utils.sec
-import org.photonvision.targeting.PhotonTrackedTarget
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import org.photonvision.targeting.PhotonTrackedTarget
 
 private object CameraMountCalibrationTuning {
     // The tag's top edge is 2 inches below the top of an 18-inch tower.
@@ -111,14 +111,14 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
     var outputPath = "CameraCalibration"
 
     fun publish() {
-        SmartDashboard.putNumber("$outputPath/PairCount", xStats.count.toDouble())
-        SmartDashboard.putNumber("$outputPath/FrameCount", zStats.count.toDouble())
+        NetworkTableDashboard.putNumber("$outputPath/PairCount", xStats.count.toDouble())
+        NetworkTableDashboard.putNumber("$outputPath/FrameCount", zStats.count.toDouble())
         for ((name, stats) in listOf("X" to xStats, "Y" to yStats, "Z" to zStats)) {
-            SmartDashboard.putNumber(
+            NetworkTableDashboard.putNumber(
                 "$outputPath/${name}MeanInches",
                 if (stats.count > 0) stats.mean.meters.convert(Inches) else Double.NaN,
             )
-            SmartDashboard.putNumber(
+            NetworkTableDashboard.putNumber(
                 "$outputPath/${name}StdDevInches",
                 stats.standardDeviation.meters.convert(Inches),
             )
@@ -174,7 +174,7 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
             val fromTag = pose.translation - fieldTag
             val radius = fromTag.norm
             if (radius < CameraMountCalibrationTuning.minimumStartRadius.asMeters) {
-                SmartDashboard.putString("CameraCalibration/Status", "Start farther from the tower")
+                NetworkTableDashboard.putString("CameraCalibration/Status", "Start farther from the tower")
                 return
             }
             tagId = target.fiducialId
@@ -182,7 +182,7 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
             orbitStartAngle = fromTag.angle.radians
             orbitRadius = radius
             timer.restart()
-            SmartDashboard.putNumber("$outputPath/TagId", tagId!!.toDouble())
+            NetworkTableDashboard.putNumber("$outputPath/TagId", tagId!!.toDouble())
         }
 
         lastTagSeenAt = Timer.getFPGATimestamp()
@@ -197,7 +197,7 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
             pairReference = observation
         }
         publish()
-        SmartDashboard.putString("CameraCalibration/Status", "Collecting tag ${tagId}")
+        NetworkTableDashboard.putString("CameraCalibration/Status", "Collecting tag ${tagId}")
     }
 
     fun speeds(): ChassisSpeeds {
@@ -207,7 +207,7 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
                 Timer.getFPGATimestamp() - lastTagSeenAt >
                     CameraMountCalibrationTuning.maxTagAge.asSeconds
         ) {
-            SmartDashboard.putString("CameraCalibration/Status", "Tag lost; stopped")
+            NetworkTableDashboard.putString("CameraCalibration/Status", "Tag lost; stopped")
             return ChassisSpeeds()
         }
         val pose = Drivetrain.pose
@@ -259,17 +259,17 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
             camera = Vision.cameras.firstOrNull { it.name == selectedCameraName() }
             outputPath = "CameraCalibration/${camera?.name ?: "Unselected"}"
             publish()
-            SmartDashboard.putString(
+            NetworkTableDashboard.putString(
                 "CameraCalibration/Assumption",
                 "X/Y/Z use the configured camera mounting rotation",
             )
             if (camera == null) {
-                SmartDashboard.putString("CameraCalibration/Status", "No camera selected")
+                NetworkTableDashboard.putString("CameraCalibration/Status", "No camera selected")
                 return@beforeStarting
             }
             previousVisionEnabled = Vision.enablePoseEstimation
             Vision.enablePoseEstimation = false
-            SmartDashboard.putString("CameraCalibration/Status", "Waiting for a tower tag")
+            NetworkTableDashboard.putString("CameraCalibration/Status", "Waiting for a tower tag")
             subscription = Vision.onResult { result, source ->
                 if (source === camera) {
                     for (target in result.targets) onTarget(target, result.timestampSeconds)
@@ -282,7 +282,7 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
                 subscription?.close()
                 if (camera != null) Vision.enablePoseEstimation = previousVisionEnabled
                 Drivetrain.stop()
-                if (camera != null) SmartDashboard.putString("CameraCalibration/Status", "Stopped")
+                if (camera != null) NetworkTableDashboard.putString("CameraCalibration/Status", "Stopped")
             },
         )
 }

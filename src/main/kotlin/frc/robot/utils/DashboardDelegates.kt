@@ -3,7 +3,6 @@ package frc.robot.utils
 import edu.wpi.first.networktables.NetworkTableEntry
 import edu.wpi.first.units.Measure
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty
 import edu.wpi.first.units.Unit as WpiUnit
@@ -41,7 +40,7 @@ class DashboardBoolean(
 ) {
     operator fun provideDelegate(thisRef: Any?, property: KProperty<*>): DashboardBooleanDelegate =
         DashboardBooleanDelegate(
-            SmartDashboard.getEntry(mergePaths(path, property.name)),
+            NetworkTableDashboard.getEntry(mergePaths(path, property.name)),
             initialValue,
             persist,
         )
@@ -78,7 +77,7 @@ class DashboardNumberPublisher(
 ) {
     operator fun provideDelegate(thisRef: Any?, property: KProperty<*>): DashboardNumberDelegate =
         DashboardNumberDelegate(
-            SmartDashboard.getEntry(mergePaths(path, property.name)),
+            NetworkTableDashboard.getEntry(mergePaths(path, property.name)),
             value,
             persist,
         )
@@ -115,7 +114,7 @@ class DashboardNumber(
 ) {
     operator fun provideDelegate(thisRef: Any?, property: KProperty<*>): DashboardNumberDelegate =
         DashboardNumberDelegate(
-            SmartDashboard.getEntry(mergePaths(path, property.name)),
+            NetworkTableDashboard.getEntry(mergePaths(path, property.name)),
             initialValue,
             persist,
         )
@@ -168,7 +167,7 @@ class DashboardMeasure<U : WpiUnit, M : Measure<U>>(
         property: KProperty<*>,
     ): DashboardMeasureDelegate<U, M> =
         DashboardMeasureDelegate(
-            SmartDashboard.getEntry(mergePaths(path, property.name)),
+            NetworkTableDashboard.getEntry(mergePaths(path, property.name)),
             unit,
             initialValue,
             persist,
@@ -206,7 +205,7 @@ class DashboardString(
 ) {
     operator fun provideDelegate(thisRef: Any?, property: KProperty<*>): DashboardStringDelegate =
         DashboardStringDelegate(
-            SmartDashboard.getEntry(mergePaths(path, property.name)),
+            NetworkTableDashboard.getEntry(mergePaths(path, property.name)),
             initialValue,
             persist,
         )
@@ -225,8 +224,8 @@ class DashboardEnumDelegate<T : Enum<T>>(
             chooser.addOption(item.name, item)
         }
         chooser.setDefaultOption(initialValue.name, initialValue)
-        SmartDashboard.putData(key, chooser)
-        if (persist) SmartDashboard.setPersistent(key) else SmartDashboard.clearPersistent(key)
+        NetworkTableDashboard.putData(key, chooser)
+        if (persist) NetworkTableDashboard.setPersistent(key) else NetworkTableDashboard.clearPersistent(key)
     }
 
     operator fun getValue(thisRef: Any?, property: KProperty<*>): T {
@@ -258,7 +257,7 @@ class DashboardSelectDelegate<T>(
             chooser.addOption(key, value)
         }
         chooser.setDefaultOption(initialValue, values[initialValue]!!)
-        if (persist) SmartDashboard.setPersistent(key) else SmartDashboard.clearPersistent(key)
+        if (persist) NetworkTableDashboard.setPersistent(key) else NetworkTableDashboard.clearPersistent(key)
     }
 
     operator fun getValue(thisRef: Any?, property: KProperty<*>): T = chooser.selected

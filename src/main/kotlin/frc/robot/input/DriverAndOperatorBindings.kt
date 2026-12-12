@@ -9,6 +9,7 @@ import frc.robot.commands.swerve.TeleopDrive
 import frc.robot.commands.vision.alignCone
 import frc.robot.commands.vision.towerAlign
 import frc.robot.subsystems.Arm
+import frc.robot.subsystems.ConeFlipper
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Elevator
 import frc.robot.subsystems.Vision
@@ -102,6 +103,16 @@ fun OI.driverAndOperatorBindings() {
         .onTrue(Elevator.adjustTargetHeight { -Elevator.Constants.OPERATOR_STEP })
     operatorController.button(8).whileTrue(Elevator.goToTargetHeight())
     operatorController.button(9).whileTrue(Elevator.goToIntakeHeight())
+    operatorController
+        .button(11)
+        .onTrue(Elevator.adjustIntakeHeight { -Elevator.Constants.OPERATOR_STEP })
+    operatorController
+        .button(12)
+        .onTrue(Elevator.adjustIntakeHeight { Elevator.Constants.OPERATOR_STEP })
 
     // endregion
+
+    // region ConeFlipper
+
+    operatorController.button(10).whileTrue(ConeFlipper.extend())
 }

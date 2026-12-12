@@ -1,5 +1,10 @@
 package frc.robot.subsystems
 
+import com.fasterxml.jackson.annotation.JsonCreator
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
+import com.fasterxml.jackson.annotation.JsonProperty
+import com.fasterxml.jackson.databind.DeserializationFeature
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.studica.frc.AHRS
 import edu.wpi.first.math.VecBuilder
 import edu.wpi.first.math.controller.PIDController
@@ -14,15 +19,17 @@ import edu.wpi.first.networktables.StructArrayPublisher
 import edu.wpi.first.networktables.StructPublisher
 import edu.wpi.first.units.Units
 import edu.wpi.first.units.measure.Angle
+import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj.Filesystem
 import edu.wpi.first.wpilibj.Timer
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
+import edu.wpi.first.wpilibj.smartdashboard.SendableChooser
 import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.Commands
 import edu.wpi.first.wpilibj2.command.SubsystemBase
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine
 import frc.robot.subsystems.Drivetrain.driveSysIdRoutine
 import frc.robot.utils.DashboardBoolean
+import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.asMeters
 import frc.robot.utils.clearUnwrappedDevice
 import frc.robot.utils.controls.PIDConstants
@@ -32,13 +39,15 @@ import frc.robot.utils.feetPerSecond
 import frc.robot.utils.inches
 import frc.robot.utils.radiansPerSecond
 import frc.robot.utils.unwrappedDeviceAlerts
+import java.io.File
+import java.io.IOException
+import kotlin.math.PI
+import swervelib.parser.PIDFConfig
 import swervelib.parser.SwerveParser
 import yams.mechanisms.config.SwerveDriveConfig
 import yams.mechanisms.swerve.SwerveDrive
 import yams.motorcontrollers.SmartMotorControllerConfig.TelemetryVerbosity
 import yams.telemetry.SwerveDriveTelemetryConfig
-import java.io.File
-import kotlin.math.PI
 
 object Drivetrain : SubsystemBase() {
     object Constants {
@@ -62,7 +71,7 @@ object Drivetrain : SubsystemBase() {
                 Translation2d(-WHEEL_BASE / 2, -TRACK_WIDTH / 2),
             )
         // YAGSL `File` Configs
-        val DRIVE_CONFIG: File = File(Filesystem.getDeployDirectory(), "swerve1")
+        val DRIVE_CONFIG: File = File(Filesystem.getDeployDirectory(), "swerve")
     }
 
     /**
@@ -125,6 +134,80 @@ object Drivetrain : SubsystemBase() {
         registerHealth()
     }
 
+    @JsonIgnoreProperties("\$schema")
+    private data class ModulePIDFSet
+        @JsonCreator
+        constructor(
+            @param:JsonProperty("drive", required = true) val drive: PIDFConfig,
+            @param:JsonProperty("angle", required = true) val angle: PIDFConfig,
+        )
+
+    private val pidChooser = SendableChooser<File>()
+    private val mapper =
+        ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES)
+            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+
+    init {
+        pidChooser.setDefaultOption(
+            "Default",
+            Constants.DRIVE_CONFIG.resolve("modules/pidfproperties.json"),
+        )
+        Constants.DRIVE_CONFIG.resolve("pidf")
+            .listFiles { file -> file.isFile && file.extension == "json" }
+            ?.sortedBy { it.name }
+            ?.forEach { pidChooser.addOption(it.name, it) }
+        pidChooser.onChange { file -> if (file != null) applyPIDPreset(file) }
+        NetworkTableDashboard.putData("Drivetrain/PID Select", pidChooser)
+    }
+
+    private fun applyPIDPreset(file: File) {
+        val preset =
+            try {
+                mapper.readValue(file, ModulePIDFSet::class.java)
+                    ?: throw IOException("Expected drive and angle gains")
+            } catch (error: IOException) {
+                DriverStation.reportError(
+                    "Could not load PID preset ${file.name}: ${error.message}",
+                    false,
+                )
+                return
+            }
+
+        if (!preset.drive.hasValidGains() || !preset.angle.hasValidGains()) {
+            DriverStation.reportError("PID preset ${file.name} has invalid gains", false)
+            return
+        }
+
+        val (drive, angle) = preset
+        for (module in swerveDrive.modules) {
+            module.driveMotorController.apply {
+                // Match YAGSL's startup fallback for a zero drive kV.
+                val driveKv =
+                    if (drive.v == 0.0) {
+                        val wheelFreeSpeed =
+                            Units.RadiansPerSecond.of(
+                                dcMotor.freeSpeedRadPerSec * config.gearing.rotorToMechanismRatio
+                            )
+                        dcMotor.nominalVoltageVolts / wheelFreeSpeed.`in`(Units.RotationsPerSecond)
+                    } else {
+                        drive.v
+                    }
+                setFeedback(drive.p, drive.i, drive.d)
+                setFeedforward(drive.s, driveKv, drive.a, 0.0)
+            }
+
+            module.azimuthMotorController.apply {
+                setFeedback(angle.p, angle.i, angle.d)
+                setFeedforward(angle.s, angle.v, angle.a, 0.0)
+            }
+        }
+    }
+
+    private fun PIDFConfig.hasValidGains(): Boolean =
+        listOf(p, i, d, s, v, a).all { it.isFinite() } && v >= 0.0 && a >= 0.0
+
     /**
      * Registers every swerve device (drive + angle motors, absolute encoders, IMU) with [Alerts],
      * plus a subsystem-level source for the off-switch.
@@ -170,9 +253,9 @@ object Drivetrain : SubsystemBase() {
             return
         }
         Vision.setAllCameraReferences(Pose3d(pose))
-        SmartDashboard.putNumber("Odometry/X", pose.x)
-        SmartDashboard.putNumber("Odometry/Y", pose.y)
-        SmartDashboard.putNumber("Odometry/HEADING", pose.rotation.radians)
+        NetworkTableDashboard.putNumber("Odometry/X", pose.x)
+        NetworkTableDashboard.putNumber("Odometry/Y", pose.y)
+        NetworkTableDashboard.putNumber("Odometry/HEADING", pose.rotation.radians)
     }
 
     /**

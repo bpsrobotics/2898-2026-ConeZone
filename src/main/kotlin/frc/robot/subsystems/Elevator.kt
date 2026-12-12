@@ -19,7 +19,6 @@ import edu.wpi.first.units.measure.Time
 import edu.wpi.first.units.measure.Voltage
 import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj.Timer
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.Commands
 import edu.wpi.first.wpilibj2.command.SubsystemBase
@@ -27,6 +26,7 @@ import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine
 import frc.robot.utils.DashboardMeasure
 import frc.robot.utils.DashboardNumber
 import frc.robot.utils.InvertibleDigitalInput
+import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.SparkWrapper
 import frc.robot.utils.asMeters
 import frc.robot.utils.controls.ElevatorFFSendable
@@ -62,10 +62,10 @@ object Elevator : SubsystemBase() {
         // const val ENCODER_PPC = 100.0
         const val BOTTOM_LIMIT_SWITCH_ID: Int = 0
 
-        @LiveGains("/SmartDashboard/Elevator/PID", "p,i,d")
+        @LiveGains("/Elevator/PID", "p,i,d")
         val PID_GAINS = PIDConstants(23.166, 0.0, 1.7529)
 
-        @LiveGains("/SmartDashboard/Elevator/FF", "kS,kG,kV,kA")
+        @LiveGains("/Elevator/FF", "kS,kG,kV,kA")
         val FF_GAINS = ElevatorFeedForwardConstants(0.27524, 0.1532, 3.033, 0.21036)
 
         // Tolerance for position
@@ -121,6 +121,7 @@ object Elevator : SubsystemBase() {
     private var targetHeight: Distance =
         Constants.MIN_HEIGHT +
             (Constants.MAX_HEIGHT - Constants.MIN_HEIGHT) * Constants.DEFAULT_TARGET_FRACTION
+    private var intakeHeight: Distance = Constants.INTAKE_HEIGHT
 
     private var isHomed: Boolean = false
     private var homingStartedAt = Double.NaN
@@ -177,8 +178,8 @@ object Elevator : SubsystemBase() {
         // encoder.distancePerPulse = 0.01 / Constants.ENCODER_PPC
 
         pid.setTolerance(Constants.POS_TOLERANCE.asMeters)
-        SmartDashboard.putData("Elevator/PID", pid)
-        SmartDashboard.putData("Elevator/FF", ElevatorFFSendable(elevatorFeedforward))
+        NetworkTableDashboard.putData("Elevator/PID", pid)
+        NetworkTableDashboard.putData("Elevator/FF", ElevatorFFSendable(elevatorFeedforward))
 
         Alerts.register("Elevator") {
             buildList {
@@ -189,10 +190,11 @@ object Elevator : SubsystemBase() {
     }
 
     override fun periodic() {
-        SmartDashboard.putBoolean("Elevator/limitSwitch", bottomLimitSwitch.get())
-        SmartDashboard.putNumber("Elevator/targetHeight", targetHeight.asMeters)
-        SmartDashboard.putNumber("Elevator/position", getPos()?.asMeters ?: Double.NaN)
-        SmartDashboard.putNumber(
+        NetworkTableDashboard.putBoolean("Elevator/limitSwitch", bottomLimitSwitch.get())
+        NetworkTableDashboard.putNumber("Elevator/targetHeight", targetHeight.asMeters)
+        NetworkTableDashboard.putNumber("Elevator/intakeHeight", intakeHeight.asMeters)
+        NetworkTableDashboard.putNumber("Elevator/position", getPos()?.asMeters ?: Double.NaN)
+        NetworkTableDashboard.putNumber(
             "Elevator/velocity",
             leadMotor.linearVelocity?.convert(MetersPerSecond) ?: Double.NaN,
         )
@@ -243,9 +245,9 @@ object Elevator : SubsystemBase() {
         }
         val pidOutput = pid.calculate(pos.asMeters)
         val ffOutput = elevatorFeedforward.calculate(pid.setpoint.velocity)
-        SmartDashboard.putNumber("Elevator/PID output", pidOutput)
-        SmartDashboard.putNumber("Elevator/Feedforward output", ffOutput)
-        SmartDashboard.putNumber("Elevator/voltage", pidOutput + ffOutput)
+        NetworkTableDashboard.putNumber("Elevator/PID output", pidOutput)
+        NetworkTableDashboard.putNumber("Elevator/Feedforward output", ffOutput)
+        NetworkTableDashboard.putNumber("Elevator/voltage", pidOutput + ffOutput)
         leadMotor.setVoltage(pidOutput + ffOutput)
     }
 
@@ -295,7 +297,7 @@ object Elevator : SubsystemBase() {
 
     fun goToTargetHeight(): Command = goTo { targetHeight }
 
-    fun goToIntakeHeight(): Command = goTo { Constants.INTAKE_HEIGHT }
+    fun goToIntakeHeight(): Command = goTo { intakeHeight }
 
     /** Checks if the elevator position is within a certain tolerance of the goal position. */
     fun isAtPosition(positionCentimeters: Distance): Boolean {
@@ -319,6 +321,9 @@ object Elevator : SubsystemBase() {
 
     fun adjustTargetHeight(distanceToMove: () -> Distance): Command =
         Commands.runOnce({ targetHeight = clampToValidHeight(targetHeight + distanceToMove()) })
+
+    fun adjustIntakeHeight(distanceToMove: () -> Distance): Command =
+        Commands.runOnce({ intakeHeight = clampToValidHeight(intakeHeight + distanceToMove()) })
 
     private fun sysIdLimitReached(direction: SysIdRoutine.Direction): Boolean {
         val position = getPos() ?: return true
@@ -421,7 +426,7 @@ object Elevator : SubsystemBase() {
                             leadMotor.setVoltage(volts)
                             if (speed <= -motionSpeed) {
                                 estimates.add((upThreshold + volts) / 2.0)
-                                SmartDashboard.putNumber(
+                                NetworkTableDashboard.putNumber(
                                     "Elevator/Gravity/pass${pass + 1}EstimateVolts",
                                     estimates.last(),
                                 )
@@ -450,8 +455,8 @@ object Elevator : SubsystemBase() {
                     else -> Unit
                 }
                 if (phase == GravityPhase.FAILED) stop()
-                SmartDashboard.putString("Elevator/Gravity/status", "pass ${pass + 1}: $phase")
-                SmartDashboard.putNumber("Elevator/Gravity/appliedVolts", volts)
+                NetworkTableDashboard.putString("Elevator/Gravity/status", "pass ${pass + 1}: $phase")
+                NetworkTableDashboard.putNumber("Elevator/Gravity/appliedVolts", volts)
             }
             .beforeStarting({
                 estimates.clear()
@@ -460,7 +465,7 @@ object Elevator : SubsystemBase() {
                 upThreshold = 0.0
                 failure = ""
                 phase = GravityPhase.FAILED
-                SmartDashboard.putNumber("Elevator/Gravity/estimateVolts", Double.NaN)
+                NetworkTableDashboard.putNumber("Elevator/Gravity/estimateVolts", Double.NaN)
                 if (!isHomed || !isAtPosition(Constants.MIN_HEIGHT)) {
                     failure = "home the elevator at the bottom before analysis"
                 } else if (leadMotor.dashboardControl || followerMotor.dashboardControl) {
@@ -483,7 +488,7 @@ object Elevator : SubsystemBase() {
                     }
                 }
                 if (phase == GravityPhase.FAILED)
-                    SmartDashboard.putString("Elevator/Gravity/status", failure)
+                    NetworkTableDashboard.putString("Elevator/Gravity/status", failure)
             })
             .until { phase == GravityPhase.COMPLETE || phase == GravityPhase.FAILED }
             .finallyDo { interrupted ->
@@ -502,11 +507,11 @@ object Elevator : SubsystemBase() {
                         phase == GravityPhase.FAILED -> "gravity analysis failed: $failure"
                         else -> {
                             val estimate = estimates.average()
-                            SmartDashboard.putNumber("Elevator/Gravity/estimateVolts", estimate)
+                            NetworkTableDashboard.putNumber("Elevator/Gravity/estimateVolts", estimate)
                             "Elevator kG estimate: %.4f V (two passes)".format(estimate)
                         }
                     }
-                SmartDashboard.putString("Elevator/Gravity/status", message)
+                NetworkTableDashboard.putString("Elevator/Gravity/status", message)
                 DriverStation.reportWarning(message, false)
             }
     }

@@ -6,7 +6,6 @@ import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj.GenericHID
 import edu.wpi.first.wpilibj.Timer
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.SubsystemBase
 import edu.wpi.first.wpilibj2.command.button.CommandJoystick
@@ -20,6 +19,7 @@ import frc.robot.subsystems.Arm
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Elevator
 import frc.robot.subsystems.Vision
+import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.asSeconds
 import frc.robot.utils.getAlliance
 import frc.robot.utils.sec
@@ -55,22 +55,22 @@ object OI : SubsystemBase() {
             if (index == 0) calibrationCamera.setDefaultOption(camera.name, camera.name)
             else calibrationCamera.addOption(camera.name, camera.name)
         }
-        SmartDashboard.putData("CameraCalibration/Camera", calibrationCamera)
-        SmartDashboard.putData(
+        NetworkTableDashboard.putData("CameraCalibration/Camera", calibrationCamera)
+        NetworkTableDashboard.putData(
             "CameraCalibration/Run",
             calibrateCameraMount { calibrationCamera.selected },
         )
 
         /** SysID */
-        SmartDashboard.putData(
+        NetworkTableDashboard.putData(
             "SysIdCommands/Drivetrain/DriveMotors",
             Drivetrain.sysIdDriveMotors(),
         )
-        SmartDashboard.putData(
+        NetworkTableDashboard.putData(
             "SysIdCommands/Drivetrain/DriveMotorsSpin",
             Drivetrain.sysIdDriveMotorsSpin(),
         )
-        SmartDashboard.putData(
+        NetworkTableDashboard.putData(
             "SysIdCommands/Drivetrain/AngleMotors",
             Drivetrain.sysIdAngleMotors(),
         )
@@ -79,21 +79,21 @@ object OI : SubsystemBase() {
                 "Forward" to SysIdRoutine.Direction.kForward,
                 "Reverse" to SysIdRoutine.Direction.kReverse,
             )) {
-            SmartDashboard.putData(
+            NetworkTableDashboard.putData(
                 "SysIdCommands/Arm/Quasistatic$name",
                 Arm.sysIdQuasistatic(direction),
             )
-            SmartDashboard.putData("SysIdCommands/Arm/Dynamic$name", Arm.sysIdDynamic(direction))
-            SmartDashboard.putData(
+            NetworkTableDashboard.putData("SysIdCommands/Arm/Dynamic$name", Arm.sysIdDynamic(direction))
+            NetworkTableDashboard.putData(
                 "SysIdCommands/Elevator/Quasistatic$name",
                 Elevator.sysIdQuasistatic(direction),
             )
-            SmartDashboard.putData(
+            NetworkTableDashboard.putData(
                 "SysIdCommands/Elevator/Dynamic$name",
                 Elevator.sysIdDynamic(direction),
             )
         }
-        SmartDashboard.putData("SysIdCommands/Elevator/AnalyzeGravity", Elevator.analyzeGravity())
+        NetworkTableDashboard.putData("SysIdCommands/Elevator/AnalyzeGravity", Elevator.analyzeGravity())
     }
 
     /**

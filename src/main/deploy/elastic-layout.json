@@ -93,7 +93,7 @@
             "height": 128.0,
             "type": "Boolean Box",
             "properties": {
-              "topic": "/SmartDashboard/Arm/presence",
+              "topic": "/Arm/presence",
               "period": 0.06,
               "data_type": "boolean",
               "true_color": 4283215696,
@@ -110,7 +110,7 @@
             "height": 128.0,
             "type": "Boolean Box",
             "properties": {
-              "topic": "/SmartDashboard/Elevator/limitSwitch",
+              "topic": "/Elevator/limitSwitch",
               "period": 0.06,
               "data_type": "boolean",
               "true_color": 4283215696,
@@ -127,7 +127,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/SmartDashboard/Elevator/PID output",
+              "topic": "/Elevator/PID output",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": false
@@ -141,7 +141,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/SmartDashboard/Elevator/voltage",
+              "topic": "/Elevator/voltage",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": false
@@ -155,7 +155,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/SmartDashboard/Elevator/position",
+              "topic": "/Elevator/position",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": false
@@ -169,7 +169,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/SmartDashboard/Elevator/targetHeight",
+              "topic": "/Elevator/targetHeight",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": false
@@ -196,7 +196,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/SmartDashboard/Elevator/OPERATOR_STEP",
+              "topic": "/Elevator/OPERATOR_STEP",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": false
@@ -218,7 +218,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Arm/DynamicForward",
+              "topic": "/SysIdCommands/Arm/DynamicForward",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -232,7 +232,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Arm/DynamicReverse",
+              "topic": "/SysIdCommands/Arm/DynamicReverse",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -246,7 +246,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Arm/QuasistaticForward",
+              "topic": "/SysIdCommands/Arm/QuasistaticForward",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -260,7 +260,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Arm/QuasistaticReverse",
+              "topic": "/SysIdCommands/Arm/QuasistaticReverse",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -274,7 +274,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Elevator/DynamicForward",
+              "topic": "/SysIdCommands/Elevator/DynamicForward",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -288,7 +288,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Elevator/DynamicReverse",
+              "topic": "/SysIdCommands/Elevator/DynamicReverse",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -302,7 +302,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Elevator/QuasistaticForward",
+              "topic": "/SysIdCommands/Elevator/QuasistaticForward",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -316,7 +316,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Elevator/QuasistaticReverse",
+              "topic": "/SysIdCommands/Elevator/QuasistaticReverse",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -330,7 +330,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Drivetrain/AngleMotors",
+              "topic": "/SysIdCommands/Drivetrain/AngleMotors",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -344,7 +344,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Drivetrain/DriveMotors",
+              "topic": "/SysIdCommands/Drivetrain/DriveMotors",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -358,7 +358,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Drivetrain/DriveMotorsSpin",
+              "topic": "/SysIdCommands/Drivetrain/DriveMotorsSpin",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false
@@ -372,7 +372,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/SmartDashboard/Elevator/position",
+              "topic": "/Elevator/position",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": false
@@ -386,7 +386,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/SmartDashboard/Elevator/targetHeight",
+              "topic": "/Elevator/targetHeight",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": false
@@ -400,7 +400,7 @@
             "height": 128.0,
             "type": "Text Display",
             "properties": {
-              "topic": "/SmartDashboard/Elevator/velocity",
+              "topic": "/Elevator/velocity",
               "period": 0.06,
               "data_type": "double",
               "show_submit_button": false
@@ -414,7 +414,7 @@
             "height": 128.0,
             "type": "Command",
             "properties": {
-              "topic": "/SmartDashboard/SysIdCommands/Elevator/AnalyzeGravity",
+              "topic": "/SysIdCommands/Elevator/AnalyzeGravity",
               "period": 0.06,
               "show_type": true,
               "maximize_button_space": false

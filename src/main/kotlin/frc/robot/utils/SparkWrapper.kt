@@ -18,7 +18,6 @@ import edu.wpi.first.units.measure.LinearVelocity
 import edu.wpi.first.units.measure.Voltage
 import edu.wpi.first.util.sendable.Sendable
 import edu.wpi.first.util.sendable.SendableBuilder
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard
 import frc.robot.subsystems.Alerts
 
 class SparkWrapper(
@@ -97,7 +96,7 @@ class SparkWrapper(
         initMotor()
         Alerts.register(this)
 
-        SmartDashboard.putData("Motors/Spark$deviceId", this)
+        NetworkTableDashboard.putData("Motors/Spark$deviceId", this)
     }
 
     private fun initMotor() {
