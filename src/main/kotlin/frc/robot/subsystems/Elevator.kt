@@ -123,7 +123,6 @@ object Elevator : SubsystemBase() {
     private var intakeHeight: Distance = Constants.INTAKE_HEIGHT
 
     private var isHomed: Boolean = false
-    private var homingStartedAt = Double.NaN
 
     private enum class GravityPhase {
         UP,
@@ -220,8 +219,8 @@ object Elevator : SubsystemBase() {
         return (leadMotor.distance ?: return null) + Constants.MIN_HEIGHT
     }
 
-    /** Sets the position of the motor given a Distance value in centimeters. */
-    fun setPosition(positionCentimeters: Distance) {
+    /** Runs one control step toward the requested height. */
+    fun setPosition(height: Distance) {
         if (
             !isHomed ||
                 leadMotor.initError != REVLibError.kOk ||
@@ -230,7 +229,7 @@ object Elevator : SubsystemBase() {
             stop()
             return
         }
-        pid.setGoal(clampToValidHeight(positionCentimeters).asMeters)
+        pid.setGoal(clampToValidHeight(height).asMeters)
         controlToTarget()
     }
 
@@ -276,12 +275,15 @@ object Elevator : SubsystemBase() {
     private fun goTo(position: () -> Distance): Command = run {
         setPosition(position())
     }
-        .finallyDo(
+        .beforeStarting(
             Runnable {
-                stop()
-                homingStartedAt = Double.NaN
+                getPos()?.let {
+                    val velocity = leadMotor.linearVelocity?.convert(MetersPerSecond) ?: 0.0
+                    pid.reset(it.asMeters, velocity)
+                }
             },
         )
+        .finallyDo(Runnable(::stop))
 
     fun homeIfNeeded(): Command = homeElevator().onlyIf { !isHomed }
 
@@ -302,22 +304,19 @@ object Elevator : SubsystemBase() {
     fun goToIntakeHeight(): Command = goTo { intakeHeight }
 
     /** Checks if the elevator position is within a certain tolerance of the goal position. */
-    fun isAtPosition(positionCentimeters: Distance): Boolean {
+    fun isAtPosition(height: Distance): Boolean {
         val pos = getPos()
         return isHomed &&
             pos != null &&
             pid.atGoal() &&
             kotlin.math.abs(
-                pos.asMeters - clampToValidHeight(positionCentimeters).asMeters,
+                pos.asMeters - clampToValidHeight(height).asMeters,
             ) <= Constants.POS_TOLERANCE.asMeters
     }
 
-    /** Move to target height in centimeters. */
-    fun moveTo(targetPosition: () -> Distance): Command = run {
-        setPosition(targetPosition())
-    }
-        .until { isAtPosition(targetPosition()) }
-        .finallyDo(Runnable(::stop))
+    /** Follow the requested height until the elevator reaches it. */
+    fun moveTo(targetPosition: () -> Distance): Command =
+        goTo(targetPosition).until { isAtPosition(targetPosition()) }
 
     fun moveTo(targetPosition: Distance): Command = moveTo { targetPosition }
 

@@ -29,7 +29,13 @@ import frc.robot.utils.sec
 import kotlin.math.abs
 
 private object TowerAutoTuning {
-    var height by DashboardMeasure(Units.Meters, 0.5.meters, "Autos/Tower")
+    var height by
+        DashboardMeasure(
+            Units.Meters,
+            Elevator.Constants.MIN_HEIGHT +
+                (Elevator.Constants.MAX_HEIGHT - Elevator.Constants.MIN_HEIGHT) / 2.0,
+            "Autos/Tower",
+        )
     var standoff by DashboardMeasure(Units.Meters, 0.9.meters, "Autos/Tower")
     var centerlineClearance by DashboardMeasure(Units.Meters, 0.63.meters, "Autos/Tower")
     var positionTolerance by DashboardMeasure(Units.Meters, 0.20.meters, "Autos/Tower")
