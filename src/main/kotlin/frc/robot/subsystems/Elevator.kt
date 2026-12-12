@@ -283,9 +283,12 @@ object Elevator : SubsystemBase() {
             },
         )
 
+    fun homeIfNeeded(): Command = homeElevator().onlyIf { !isHomed }
+
+    fun holdHeight(height: () -> Distance): Command = goTo(height)
+
     fun goToBottom(): Command =
-        homeElevator()
-            .onlyIf { !isHomed }
+        homeIfNeeded()
             .andThen(
                 goTo { Constants.MIN_HEIGHT }.until { isAtPosition(Constants.MIN_HEIGHT) },
                 homeElevator(),

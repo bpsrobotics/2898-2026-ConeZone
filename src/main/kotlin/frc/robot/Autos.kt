@@ -1,15 +1,14 @@
 package frc.robot
 
 import com.pathplanner.lib.auto.AutoBuilder
-import com.pathplanner.lib.config.ModuleConfig
 import com.pathplanner.lib.config.RobotConfig
 import com.pathplanner.lib.controllers.PPHolonomicDriveController
 import com.pathplanner.lib.path.GoalEndState
 import com.pathplanner.lib.path.PathConstraints
 import com.pathplanner.lib.path.PathPlannerPath
+import com.pathplanner.lib.util.FlippingUtil
 import edu.wpi.first.math.geometry.Pose2d
 import edu.wpi.first.math.geometry.Rotation2d
-import edu.wpi.first.math.system.plant.DCMotor
 import edu.wpi.first.units.Units
 import edu.wpi.first.units.measure.AngularAcceleration
 import edu.wpi.first.units.measure.AngularVelocity
@@ -18,18 +17,17 @@ import edu.wpi.first.units.measure.LinearVelocity
 import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser
 import edu.wpi.first.wpilibj2.command.Command
-import edu.wpi.first.wpilibj2.command.InstantCommand
+import edu.wpi.first.wpilibj2.command.Commands
+import frc.robot.commands.autos.registerTowerAutos
 import frc.robot.commands.autos.simpleDriveAuto
 import frc.robot.subsystems.Drivetrain
+import frc.robot.utils.DashboardNumber
 import frc.robot.utils.NetworkTableDashboard
-import frc.robot.utils.asKilograms
 import frc.robot.utils.asMeters
 import frc.robot.utils.controls.PIDConstants
 import frc.robot.utils.controls.PathPlannerPID
 import frc.robot.utils.convert
-import frc.robot.utils.getAlliance
-import frc.robot.utils.inches
-import frc.robot.utils.lbs
+import frc.robot.utils.fieldmap.FieldMapConeZone
 import frc.robot.utils.metersPerSecond
 import frc.robot.utils.metersPerSecondSquared
 import frc.robot.utils.radiansPerSecond
@@ -37,67 +35,51 @@ import frc.robot.utils.radiansPerSecondSquared
 import kotlin.math.PI
 
 object Autos {
-    object Constants {
-        val robotConfig =
-            RobotConfig(
-                (120.0).lbs.asKilograms,
-                Drivetrain.Constants.MAX_SPEED.convert(Units.MetersPerSecond),
-                ModuleConfig(
-                    (2.0).inches.asMeters,
-                    Drivetrain.Constants.MAX_SPEED.convert(Units.MetersPerSecond),
-                    1.54,
-                    DCMotor.getNEO(1).withReduction(6.75),
-                    30.0,
-                    1,
-                ),
-                *Drivetrain.Constants.DRIVE_KINEMATICS,
-            )
+    private var translationKp by DashboardNumber(5.0, "Autos")
+    private var rotationKp by DashboardNumber(5.0, "Autos")
 
-        // const val MAX_ACCELERATION_METERS_PER_SECOND_SQUARED = 3.0
-        // private const val MAX_ANGULAR_SPEED_RADIANS_PER_SECOND = Math.PI
-        // private const val MAX_ANGULAR_SPEED_RADIANS_PER_SECOND_SQUARED = Math.PI
-
-        val translationPIDConstants = PIDConstants(5.0, 0.0, 0.0)
-        val rotationPIDConstants = PIDConstants(0.01, 0.0, 0.0)
-
-        // Constraint for the motion profiled robot angle controller
-        // val THETA_CONTROLLER_CONSTRAINTS =
-        //     TrapezoidProfile.Constraints(
-        //         MAX_ANGULAR_SPEED_RADIANS_PER_SECOND,
-        //         MAX_ANGULAR_SPEED_RADIANS_PER_SECOND_SQUARED
-        //     )
-    }
-
-    private var autoCommandChooser: SendableChooser<Command> = SendableChooser()
+    private var autoCommandChooser = SendableChooser<Command>()
     val autonomousCommand: Command
-        get() = autoCommandChooser.selected
-
-    private val autos = mapOf("Simple Drive" to simpleDriveAuto())
+        get() = autoCommandChooser.selected ?: Commands.none()
 
     fun addAutos() {
-        autoCommandChooser.setDefaultOption("No Auto", InstantCommand())
-        autos.forEach { (name, command) -> autoCommandChooser.addOption(name, command) }
+        val config =
+            runCatching { RobotConfig.fromGUISettings() }.getOrElse { error ->
+                DriverStation.reportError(
+                    "Could not load PathPlanner settings: ${error.message}",
+                    false,
+                )
+                null
+            }
+
+        autoCommandChooser =
+            if (config != null) {
+                configurePathPlanner(config)
+                registerTowerAutos()
+                AutoBuilder.buildAutoChooser()
+            } else {
+                SendableChooser<Command>().apply { setDefaultOption("None", Commands.none()) }
+            }
+
+        autoCommandChooser.addOption("Simple Drive", simpleDriveAuto())
         NetworkTableDashboard.putData("Auto Chooser", autoCommandChooser)
     }
 
-    init {
+    private fun configurePathPlanner(config: RobotConfig) {
+        FlippingUtil.fieldSizeX = FieldMapConeZone.fieldLength.asMeters
+        FlippingUtil.fieldSizeY = FieldMapConeZone.fieldWidth.asMeters
         AutoBuilder.configure(
-            { Drivetrain.pose }, // Robot pose supplier
-            Drivetrain::
-                resetOdometry, // Method to reset odometry (will be called if your auto has a
-            // starting pose)
-            { Drivetrain.robotVelocity }, // ChassisSpeeds supplier. MUST BE ROBOT RELATIVE
-            Drivetrain.driveConsumer, // Method that will drive the robot given ROBOT RELATIVE
-            // ChassisSpeeds.
-            // Also, optionally outputs individual module feedforwards
-            PPHolonomicDriveController( // PPHolonomicController is the built-in path following
-                // controller for holonomic drive trains
-                Constants.translationPIDConstants.PathPlannerPID, // Translation PID constants
-                Constants.rotationPIDConstants.PathPlannerPID,
+            { Drivetrain.pose },
+            Drivetrain::resetOdometry,
+            { Drivetrain.robotVelocity },
+            Drivetrain.driveConsumer,
+            PPHolonomicDriveController(
+                PIDConstants(translationKp, 0.0, 0.0).PathPlannerPID,
+                PIDConstants(rotationKp, 0.0, 0.0).PathPlannerPID,
             ),
-            Constants.robotConfig,
-            { getAlliance() == DriverStation.Alliance.Red },
-            Drivetrain, // Reference to this subsystem to set requirements
+            config,
+            { DriverStation.getAlliance().orElse(null) == DriverStation.Alliance.Red },
+            Drivetrain,
         )
     }
 
