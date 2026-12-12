@@ -160,7 +160,7 @@ public class Elevator extends SubsystemBase {
 
     /** Move to target height in centimeters. */
     public Command moveTo(Distance targetPosition) {
-        return run(
+        return runOnce(
                 () -> {
                     setPosition(targetPosition.magnitude());
                 }).until(() -> isAtPosition(targetPosition));
@@ -181,15 +181,13 @@ public class Elevator extends SubsystemBase {
                             MIN_HEIGHT_CM.magnitude(),
                             MAX_HEIGHT_CM.magnitude()));
                     setPosition(temp);
-
-                })
-                .andThen(moveTo(distanceToMove));
+                }).until(() -> isAtPosition(targetHeight));
     }
 
     /** Homes the elevator so accurate hieght measurements can be made. */
     public Command home() {
-        return run(() -> {
-            leadMotor.set(-0.2);
+        return runOnce(() -> {
+            leadMotor.set(-0.1);
         })
                 .until(() -> bottomLimitSwitch.get())
                 .finallyDo(() -> {
