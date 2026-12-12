@@ -83,7 +83,10 @@ object OI : SubsystemBase() {
                 "SysIdCommands/Arm/Quasistatic$name",
                 Arm.sysIdQuasistatic(direction),
             )
-            NetworkTableDashboard.putData("SysIdCommands/Arm/Dynamic$name", Arm.sysIdDynamic(direction))
+            NetworkTableDashboard.putData(
+                "SysIdCommands/Arm/Dynamic$name",
+                Arm.sysIdDynamic(direction),
+            )
             NetworkTableDashboard.putData(
                 "SysIdCommands/Elevator/Quasistatic$name",
                 Elevator.sysIdQuasistatic(direction),
@@ -93,7 +96,10 @@ object OI : SubsystemBase() {
                 Elevator.sysIdDynamic(direction),
             )
         }
-        NetworkTableDashboard.putData("SysIdCommands/Elevator/AnalyzeGravity", Elevator.analyzeGravity())
+        NetworkTableDashboard.putData(
+            "SysIdCommands/Elevator/AnalyzeGravity",
+            Elevator.analyzeGravity(),
+        )
     }
 
     /**

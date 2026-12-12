@@ -225,7 +225,8 @@ class DashboardEnumDelegate<T : Enum<T>>(
         }
         chooser.setDefaultOption(initialValue.name, initialValue)
         NetworkTableDashboard.putData(key, chooser)
-        if (persist) NetworkTableDashboard.setPersistent(key) else NetworkTableDashboard.clearPersistent(key)
+        if (persist) NetworkTableDashboard.setPersistent(key)
+        else NetworkTableDashboard.clearPersistent(key)
     }
 
     operator fun getValue(thisRef: Any?, property: KProperty<*>): T {
@@ -257,7 +258,8 @@ class DashboardSelectDelegate<T>(
             chooser.addOption(key, value)
         }
         chooser.setDefaultOption(initialValue, values[initialValue]!!)
-        if (persist) NetworkTableDashboard.setPersistent(key) else NetworkTableDashboard.clearPersistent(key)
+        if (persist) NetworkTableDashboard.setPersistent(key)
+        else NetworkTableDashboard.clearPersistent(key)
     }
 
     operator fun getValue(thisRef: Any?, property: KProperty<*>): T = chooser.selected

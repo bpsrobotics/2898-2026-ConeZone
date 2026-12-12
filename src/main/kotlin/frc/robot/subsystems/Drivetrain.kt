@@ -39,15 +39,15 @@ import frc.robot.utils.feetPerSecond
 import frc.robot.utils.inches
 import frc.robot.utils.radiansPerSecond
 import frc.robot.utils.unwrappedDeviceAlerts
-import java.io.File
-import java.io.IOException
-import kotlin.math.PI
 import swervelib.parser.PIDFConfig
 import swervelib.parser.SwerveParser
 import yams.mechanisms.config.SwerveDriveConfig
 import yams.mechanisms.swerve.SwerveDrive
 import yams.motorcontrollers.SmartMotorControllerConfig.TelemetryVerbosity
 import yams.telemetry.SwerveDriveTelemetryConfig
+import java.io.File
+import java.io.IOException
+import kotlin.math.PI
 
 object Drivetrain : SubsystemBase() {
     object Constants {
@@ -136,11 +136,11 @@ object Drivetrain : SubsystemBase() {
 
     @JsonIgnoreProperties("\$schema")
     private data class ModulePIDFSet
-        @JsonCreator
-        constructor(
-            @param:JsonProperty("drive", required = true) val drive: PIDFConfig,
-            @param:JsonProperty("angle", required = true) val angle: PIDFConfig,
-        )
+    @JsonCreator
+    constructor(
+        @param:JsonProperty("drive", required = true) val drive: PIDFConfig,
+        @param:JsonProperty("angle", required = true) val angle: PIDFConfig,
+    )
 
     private val pidChooser = SendableChooser<File>()
     private val mapper =
@@ -188,7 +188,7 @@ object Drivetrain : SubsystemBase() {
                     if (drive.v == 0.0) {
                         val wheelFreeSpeed =
                             Units.RadiansPerSecond.of(
-                                dcMotor.freeSpeedRadPerSec * config.gearing.rotorToMechanismRatio
+                                dcMotor.freeSpeedRadPerSec * config.gearing.rotorToMechanismRatio,
                             )
                         dcMotor.nominalVoltageVolts / wheelFreeSpeed.`in`(Units.RotationsPerSecond)
                     } else {

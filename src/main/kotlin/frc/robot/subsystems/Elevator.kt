@@ -62,8 +62,7 @@ object Elevator : SubsystemBase() {
         // const val ENCODER_PPC = 100.0
         const val BOTTOM_LIMIT_SWITCH_ID: Int = 0
 
-        @LiveGains("/Elevator/PID", "p,i,d")
-        val PID_GAINS = PIDConstants(23.166, 0.0, 1.7529)
+        @LiveGains("/Elevator/PID", "p,i,d") val PID_GAINS = PIDConstants(23.166, 0.0, 1.7529)
 
         @LiveGains("/Elevator/FF", "kS,kG,kV,kA")
         val FF_GAINS = ElevatorFeedForwardConstants(0.27524, 0.1532, 3.033, 0.21036)
@@ -455,7 +454,10 @@ object Elevator : SubsystemBase() {
                     else -> Unit
                 }
                 if (phase == GravityPhase.FAILED) stop()
-                NetworkTableDashboard.putString("Elevator/Gravity/status", "pass ${pass + 1}: $phase")
+                NetworkTableDashboard.putString(
+                    "Elevator/Gravity/status",
+                    "pass ${pass + 1}: $phase",
+                )
                 NetworkTableDashboard.putNumber("Elevator/Gravity/appliedVolts", volts)
             }
             .beforeStarting({
@@ -507,7 +509,10 @@ object Elevator : SubsystemBase() {
                         phase == GravityPhase.FAILED -> "gravity analysis failed: $failure"
                         else -> {
                             val estimate = estimates.average()
-                            NetworkTableDashboard.putNumber("Elevator/Gravity/estimateVolts", estimate)
+                            NetworkTableDashboard.putNumber(
+                                "Elevator/Gravity/estimateVolts",
+                                estimate,
+                            )
                             "Elevator kG estimate: %.4f V (two passes)".format(estimate)
                         }
                     }

@@ -33,12 +33,12 @@ import frc.robot.utils.meters
 import frc.robot.utils.metersPerSecond
 import frc.robot.utils.radiansPerSecond
 import frc.robot.utils.sec
+import org.photonvision.targeting.PhotonTrackedTarget
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-import org.photonvision.targeting.PhotonTrackedTarget
 
 private object CameraMountCalibrationTuning {
     // The tag's top edge is 2 inches below the top of an 18-inch tower.
@@ -174,7 +174,10 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
             val fromTag = pose.translation - fieldTag
             val radius = fromTag.norm
             if (radius < CameraMountCalibrationTuning.minimumStartRadius.asMeters) {
-                NetworkTableDashboard.putString("CameraCalibration/Status", "Start farther from the tower")
+                NetworkTableDashboard.putString(
+                    "CameraCalibration/Status",
+                    "Start farther from the tower",
+                )
                 return
             }
             tagId = target.fiducialId
@@ -282,7 +285,8 @@ fun calibrateCameraMount(selectedCameraName: () -> String?): Command {
                 subscription?.close()
                 if (camera != null) Vision.enablePoseEstimation = previousVisionEnabled
                 Drivetrain.stop()
-                if (camera != null) NetworkTableDashboard.putString("CameraCalibration/Status", "Stopped")
+                if (camera != null)
+                    NetworkTableDashboard.putString("CameraCalibration/Status", "Stopped")
             },
         )
 }
