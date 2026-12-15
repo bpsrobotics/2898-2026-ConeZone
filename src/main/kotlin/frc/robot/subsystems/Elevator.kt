@@ -47,19 +47,14 @@ object Elevator : SubsystemBase() {
         const val LEADER_MOTOR_ID: Int = 13
         const val FOLLOWER_MOTOR_ID: Int = 14
 
-        // const val ENCODER_LA_ID: Int = 2
-        // const val ENCODER_LB_ID: Int = 3
-
         var MIN_HEIGHT: Distance by DashboardMeasure(Meters, 12.inches, "Elevator")
         var MAX_HEIGHT: Distance by DashboardMeasure(Meters, 62.inches, "Elevator")
-        var INTAKE_HEIGHT: Distance by DashboardMeasure(Meters, 13.inches, "Elevator")
+        var INTAKE_HEIGHT: Distance by DashboardMeasure(Meters, 16.inches, "Elevator")
         var MAX_VELOCITY: LinearVelocity by
             DashboardMeasure(MetersPerSecond, 3.metersPerSecond, "Elevator")
         var MAX_ACCELERATION: LinearAcceleration by
             DashboardMeasure(MetersPerSecondPerSecond, 2.metersPerSecondSquared, "Elevator")
 
-        /** Encoder pulses per centimeter */
-        // const val ENCODER_PPC = 100.0
         const val BOTTOM_LIMIT_SWITCH_ID: Int = 0
 
         @LiveGains("/Elevator/PID", "p,i,d") val PID_GAINS = PIDConstants(23.166, 0.0, 1.7529)
@@ -70,7 +65,7 @@ object Elevator : SubsystemBase() {
         // Tolerance for position
         var POS_TOLERANCE: Distance by DashboardMeasure(Meters, 0.5.inches, "Elevator")
         var OPERATOR_STEP: Distance by DashboardMeasure(Meters, 0.05.meters, "Elevator")
-        var DEFAULT_TARGET_FRACTION by DashboardNumber(0.8, "Elevator")
+        var DEFAULT_TOWER_FRACTION by DashboardNumber(0.8, "Elevator")
 
         var GRAVITY_TRAVEL: Distance by DashboardMeasure(Meters, 3.inches, "Elevator/Gravity")
         var GRAVITY_MOTION_SPEED: LinearVelocity by
@@ -107,8 +102,6 @@ object Elevator : SubsystemBase() {
             follow(Constants.LEADER_MOTOR_ID, true)
         }
 
-    // private val encoder: Encoder = Encoder(Constants.ENCODER_LA_ID, Constants.ENCODER_LB_ID)
-
     private val elevatorFeedforward =
         ElevatorFeedforward(
             Constants.FF_GAINS.kS,
@@ -117,9 +110,9 @@ object Elevator : SubsystemBase() {
             Constants.FF_GAINS.kA,
         )
 
-    private var targetHeight: Distance =
+    private var towerHeight: Distance =
         Constants.MIN_HEIGHT +
-            (Constants.MAX_HEIGHT - Constants.MIN_HEIGHT) * Constants.DEFAULT_TARGET_FRACTION
+            (Constants.MAX_HEIGHT - Constants.MIN_HEIGHT) * Constants.DEFAULT_TOWER_FRACTION
     private var intakeHeight: Distance = Constants.INTAKE_HEIGHT
 
     private var isHomed: Boolean = false
@@ -173,8 +166,6 @@ object Elevator : SubsystemBase() {
         )
 
     init {
-        // encoder.distancePerPulse = 0.01 / Constants.ENCODER_PPC
-
         pid.setTolerance(Constants.POS_TOLERANCE.asMeters)
         NetworkTableDashboard.putData("Elevator/PID", pid)
         NetworkTableDashboard.putData("Elevator/FF", ElevatorFFSendable(elevatorFeedforward))
@@ -189,7 +180,7 @@ object Elevator : SubsystemBase() {
 
     override fun periodic() {
         NetworkTableDashboard.putBoolean("Elevator/limitSwitch", bottomLimitSwitch.get())
-        NetworkTableDashboard.putNumber("Elevator/targetHeight", targetHeight.asMeters)
+        NetworkTableDashboard.putNumber("Elevator/towerHeight", towerHeight.asMeters)
         NetworkTableDashboard.putNumber("Elevator/intakeHeight", intakeHeight.asMeters)
         NetworkTableDashboard.putNumber("Elevator/position", getPos()?.asMeters ?: Double.NaN)
         NetworkTableDashboard.putNumber(
@@ -275,14 +266,12 @@ object Elevator : SubsystemBase() {
     private fun goTo(position: () -> Distance): Command = run {
         setPosition(position())
     }
-        .beforeStarting(
-            Runnable {
-                getPos()?.let {
-                    val velocity = leadMotor.linearVelocity?.convert(MetersPerSecond) ?: 0.0
-                    pid.reset(it.asMeters, velocity)
-                }
-            },
-        )
+        .beforeStarting({
+            getPos()?.let {
+                val velocity = leadMotor.linearVelocity?.convert(MetersPerSecond) ?: 0.0
+                pid.reset(it.asMeters, velocity)
+            }
+        })
         .finallyDo(Runnable(::stop))
 
     fun homeIfNeeded(): Command = homeElevator().onlyIf { !isHomed }
@@ -299,7 +288,7 @@ object Elevator : SubsystemBase() {
 
     fun goToMaxHeight(): Command = goTo { Constants.MAX_HEIGHT }
 
-    fun goToTargetHeight(): Command = goTo { targetHeight }
+    fun goToTowerHeight(): Command = goTo { towerHeight }
 
     fun goToIntakeHeight(): Command = goTo { intakeHeight }
 
@@ -320,8 +309,8 @@ object Elevator : SubsystemBase() {
 
     fun moveTo(targetPosition: Distance): Command = moveTo { targetPosition }
 
-    fun adjustTargetHeight(distanceToMove: () -> Distance): Command =
-        Commands.runOnce({ targetHeight = clampToValidHeight(targetHeight + distanceToMove()) })
+    fun adjustTowerHeight(distanceToMove: () -> Distance): Command =
+        Commands.runOnce({ towerHeight = clampToValidHeight(towerHeight + distanceToMove()) })
 
     fun adjustIntakeHeight(distanceToMove: () -> Distance): Command =
         Commands.runOnce({ intakeHeight = clampToValidHeight(intakeHeight + distanceToMove()) })
@@ -337,7 +326,7 @@ object Elevator : SubsystemBase() {
     private fun finishSysId() {
         stop()
         getPos()?.let { position ->
-            targetHeight = clampToValidHeight(position)
+            towerHeight = clampToValidHeight(position)
             pid.reset(position.asMeters)
         }
     }
@@ -501,7 +490,7 @@ object Elevator : SubsystemBase() {
                 val restoredFollower =
                     followerIdle?.let(followerMotor::setTemporaryIdleMode) ?: true
                 getPos()?.let { position ->
-                    targetHeight = clampToValidHeight(position)
+                    towerHeight = clampToValidHeight(position)
                     pid.reset(position.asMeters)
                 }
                 val message =

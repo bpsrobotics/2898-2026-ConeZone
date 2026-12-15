@@ -6,6 +6,7 @@ import com.pathplanner.lib.controllers.PPHolonomicDriveController
 import com.pathplanner.lib.path.GoalEndState
 import com.pathplanner.lib.path.PathConstraints
 import com.pathplanner.lib.path.PathPlannerPath
+import com.pathplanner.lib.pathfinding.Pathfinding
 import com.pathplanner.lib.util.FlippingUtil
 import edu.wpi.first.math.geometry.Pose2d
 import edu.wpi.first.math.geometry.Rotation2d
@@ -14,10 +15,13 @@ import edu.wpi.first.units.measure.AngularAcceleration
 import edu.wpi.first.units.measure.AngularVelocity
 import edu.wpi.first.units.measure.LinearAcceleration
 import edu.wpi.first.units.measure.LinearVelocity
+import edu.wpi.first.util.datalog.DoubleArrayLogEntry
+import edu.wpi.first.wpilibj.DataLogManager
 import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser
 import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.Commands
+import frc.robot.commands.autos.GridPathfinder
 import frc.robot.commands.autos.registerTowerAutos
 import frc.robot.commands.autos.simpleDriveAuto
 import frc.robot.subsystems.Drivetrain
@@ -35,14 +39,17 @@ import frc.robot.utils.radiansPerSecondSquared
 import kotlin.math.PI
 
 object Autos {
+    private val pathPlannerOutputLog by lazy {
+        DoubleArrayLogEntry(DataLogManager.getLog(), "Autos/PathPlanner/RequestedChassisSpeeds")
+    }
     private var translationKp by DashboardNumber(5.0, "Autos")
     private var rotationKp by DashboardNumber(5.0, "Autos")
-
     private var autoCommandChooser = SendableChooser<Command>()
     val autonomousCommand: Command
         get() = autoCommandChooser.selected ?: Commands.none()
 
     fun addAutos() {
+        Pathfinding.setPathfinder(GridPathfinder.fromDeploy())
         val config =
             runCatching { RobotConfig.fromGUISettings() }.getOrElse { error ->
                 DriverStation.reportError(
@@ -66,13 +73,19 @@ object Autos {
     }
 
     private fun configurePathPlanner(config: RobotConfig) {
+        FlippingUtil.symmetryType = FlippingUtil.FieldSymmetry.kRotational
         FlippingUtil.fieldSizeX = FieldMapConeZone.fieldLength.asMeters
         FlippingUtil.fieldSizeY = FieldMapConeZone.fieldWidth.asMeters
         AutoBuilder.configure(
             { Drivetrain.pose },
             Drivetrain::resetOdometry,
             { Drivetrain.robotVelocity },
-            Drivetrain.driveConsumer,
+            { speeds ->
+                pathPlannerOutputLog.append(
+                    doubleArrayOf(speeds.vxMetersPerSecond, speeds.vyMetersPerSecond, speeds.omegaRadiansPerSecond),
+                )
+                Drivetrain.driveConsumer(speeds)
+            },
             PPHolonomicDriveController(
                 PIDConstants(translationKp, 0.0, 0.0).PathPlannerPID,
                 PIDConstants(rotationKp, 0.0, 0.0).PathPlannerPID,
@@ -125,6 +138,7 @@ object Autos {
     }
 
     @Suppress("unused")
+    // The target is an absolute blue-origin pose. PathPlanner flips authored paths separately.
     fun pathFindToPose(
         pose: Pose2d,
         maxVelocity: LinearVelocity = 1.0.metersPerSecond,

@@ -1,6 +1,7 @@
 package frc.robot.input
 
 import edu.wpi.first.math.MathUtil
+import edu.wpi.first.math.geometry.Rotation2d
 import edu.wpi.first.units.measure.Time
 import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj.GenericHID
@@ -21,7 +22,6 @@ import frc.robot.subsystems.Elevator
 import frc.robot.subsystems.Vision
 import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.asSeconds
-import frc.robot.utils.getAlliance
 import frc.robot.utils.sec
 import kotlin.math.absoluteValue
 import kotlin.math.pow
@@ -38,8 +38,23 @@ object OI : SubsystemBase() {
         defaultCommand = rumble(GenericHID.RumbleType.kBothRumble, 0.0)
     }
 
-    val reverseDrive
-        get() = if (getAlliance() == DriverStation.Alliance.Red) 1.0 else -1.0
+    private var driverForwardOverride: Rotation2d? = null
+
+    /** Direction of joystick forward in the odometry frame. */
+    val driverForward: Rotation2d
+        get() =
+            driverForwardOverride
+                ?: if (DriverStation.getAlliance().orElse(null) == DriverStation.Alliance.Red)
+                    Rotation2d.kPi
+                else Rotation2d.kZero
+
+    fun resetDriverForward() {
+        driverForwardOverride = Drivetrain.pose.rotation
+    }
+
+    fun useAllianceDriverForward() {
+        driverForwardOverride = null
+    }
 
     val driveManager = DriveManager()
 

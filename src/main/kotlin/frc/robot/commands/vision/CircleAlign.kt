@@ -48,6 +48,7 @@ fun circleAlign(
     )
 
     fun computeSpeeds(): ChassisSpeeds {
+        if (Drivetrain.fieldPose == null) return ChassisSpeeds()
         NetworkTableInstance.getDefault().getStructTopic("RobotPose", Pose2d.struct).publish()
         val currentAngleToCenter = Drivetrain.pose.translation.angleTo(targetCenter())
 

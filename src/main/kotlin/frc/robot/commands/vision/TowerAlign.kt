@@ -5,6 +5,7 @@ import edu.wpi.first.math.geometry.Translation2d
 import edu.wpi.first.math.geometry.Translation3d
 import edu.wpi.first.math.kinematics.ChassisSpeeds
 import edu.wpi.first.units.Units
+import edu.wpi.first.units.measure.Angle
 import edu.wpi.first.units.measure.AngularVelocity
 import edu.wpi.first.units.measure.Distance
 import edu.wpi.first.units.measure.LinearVelocity
@@ -18,6 +19,7 @@ import frc.robot.utils.DashboardNumber
 import frc.robot.utils.asMeters
 import frc.robot.utils.controls.toPID
 import frc.robot.utils.convert
+import frc.robot.utils.degrees
 import frc.robot.utils.feetPerSecond
 import frc.robot.utils.fieldmap.FieldMapConeZone
 import frc.robot.utils.meters
@@ -30,7 +32,8 @@ import kotlin.math.pow
 
 private object TowerAlignTuning {
     var standoffDistance: Distance by DashboardMeasure(Units.Meters, 1.0.meters, "TowerAlign")
-    var distanceRange: Distance by DashboardMeasure(Units.Meters, 1.5.meters, "TowerAlign")
+    var distanceTolerance: Distance by DashboardMeasure(Units.Meters, 0.03.meters, "TowerAlign")
+    var headingTolerance: Angle by DashboardMeasure(Units.Degrees, 2.0.degrees, "TowerAlign")
     var maxApproachSpeed: LinearVelocity by
         DashboardMeasure(Units.MetersPerSecond, 6.0.feetPerSecond, "TowerAlign")
     var maxOrbitSpeed: LinearVelocity by
@@ -62,8 +65,8 @@ private fun tagToTowerCenter(camera: Vision.Camera, target: PhotonTrackedTarget)
 /**
  * Drives to and orbits a tower station. The tower is latched on the first cycle, preferring a
  * visible tower tag in front of the robot and falling back to the nearest tower in the field map.
- * The left stick's horizontal axis orbits and its vertical axis adjusts the standoff distance; the
- * robot keeps facing the tower. Intended to be held while scoring.
+ * The left stick orbits horizontally and drives radially on its vertical axis. Releasing the
+ * vertical axis holds the current distance. The robot keeps facing the tower.
  */
 fun towerAlign(
     orbitInput: () -> Double,
@@ -78,8 +81,10 @@ fun towerAlign(
     var subscription: Vision.Subscription? = null
     val observations = mutableMapOf<Int, TagObservation>()
     var selectedTagId: Int? = null
-    var selected = false
+    var hasFieldPose = false
     var lastMeasuredCenter: Translation2d? = null
+    var heldDistance = 0.0
+    var wasDrivingRadially = false
 
     fun selectTower(now: Double) {
         observations.values.removeAll {
@@ -97,7 +102,7 @@ fun towerAlign(
             return
         }
 
-        val pose = Drivetrain.pose
+        val pose = Drivetrain.fieldPose ?: return
         val nearest =
             FieldMapConeZone.towerCentersByTag.entries.minByOrNull { (_, center) ->
                 val delta = center - pose.translation
@@ -117,18 +122,17 @@ fun towerAlign(
             lastMeasuredCenter = observation.fieldCenter
             return lastMeasuredCenter
         }
-        return lastMeasuredCenter ?: FieldMapConeZone.towerCentersByTag[id]
+        return lastMeasuredCenter
+            ?: Drivetrain.fieldPose?.let { FieldMapConeZone.towerCentersByTag[id] }
     }
 
     fun computeSpeeds(): ChassisSpeeds {
-        val now = timer.get()
+        val now = Timer.getFPGATimestamp()
         if (
-            !selected &&
-                (now >= TowerAlignTuning.selectionSettleTime.convert(Units.Seconds) ||
-                    observations.isNotEmpty())
+            selectedTagId == null &&
+                (timer.hasElapsed(TowerAlignTuning.selectionSettleTime) || observations.isNotEmpty())
         ) {
             selectTower(now)
-            selected = true
         }
 
         val center = targetCenter(now) ?: return ChassisSpeeds()
@@ -139,30 +143,50 @@ fun towerAlign(
 
         val radial = toCenter.div(distance)
         val tangent = Translation2d(-radial.y, radial.x)
-        val desiredDistance =
-            (TowerAlignTuning.standoffDistance.asMeters +
-                    TowerAlignTuning.distanceRange.asMeters * distanceInput())
-                .coerceAtLeast(0.0)
         val slowScale = 1.0 - slowMode().pow(3) * 0.8
+        val approachLimit =
+            TowerAlignTuning.maxApproachSpeed.convert(Units.MetersPerSecond) * slowScale
+        val radialInput = distanceInput().coerceIn(-1.0, 1.0)
+        val drivingRadially = radialInput != 0.0
+        if (wasDrivingRadially && !drivingRadially) {
+            heldDistance = distance
+            distancePID.reset()
+        }
+        wasDrivingRadially = drivingRadially
 
+        val requestedOrbit = orbitInput().coerceIn(-1.0, 1.0)
+        val sticksCentered = !drivingRadially && requestedOrbit == 0.0
+        val distanceError = heldDistance - distance
         val distanceSpeed =
-            distancePID
-                .calculate(distance - desiredDistance)
-                .coerceIn(
-                    -TowerAlignTuning.maxApproachSpeed.convert(Units.MetersPerSecond) * slowScale,
-                    TowerAlignTuning.maxApproachSpeed.convert(Units.MetersPerSecond) * slowScale,
-                )
+            when {
+                drivingRadially -> radialInput * approachLimit
+                sticksCentered && abs(distanceError) <= TowerAlignTuning.distanceTolerance.asMeters -> {
+                    distancePID.reset()
+                    0.0
+                }
+                else -> distancePID.calculate(distanceError).coerceIn(-approachLimit, approachLimit)
+            }
+        val turnLimit = TowerAlignTuning.maxTurnSpeed.convert(Units.RadiansPerSecond)
+        val headingError = MathUtil.angleModulus(radial.angle.radians - pose.rotation.radians)
+        val headingCorrection =
+            if (
+                sticksCentered &&
+                    abs(headingError) <= TowerAlignTuning.headingTolerance.convert(Units.Radians)
+            ) {
+                rotationPID.reset()
+                0.0
+            } else {
+                rotationPID.calculate(pose.rotation.radians, radial.angle.radians)
+                    .coerceIn(-turnLimit, turnLimit)
+            }
+        // Reserve turn authority for heading correction before allowing tangential motion.
+        val orbitLimit = distance * (turnLimit - abs(headingCorrection))
         val orbitSpeed =
-            -orbitInput().coerceIn(-1.0, 1.0) *
-                TowerAlignTuning.maxOrbitSpeed.convert(Units.MetersPerSecond) *
-                slowScale
-        val rotationSpeed =
-            rotationPID
-                .calculate(pose.rotation.radians, radial.angle.radians)
-                .coerceIn(
-                    -TowerAlignTuning.maxTurnSpeed.convert(Units.RadiansPerSecond) * slowScale,
-                    TowerAlignTuning.maxTurnSpeed.convert(Units.RadiansPerSecond) * slowScale,
-                )
+            (-requestedOrbit *
+                    TowerAlignTuning.maxOrbitSpeed.convert(Units.MetersPerSecond) * slowScale)
+                .coerceIn(-orbitLimit, orbitLimit)
+        // The line of sight rotates opposite the robot's tangential motion.
+        val rotationSpeed = headingCorrection - orbitSpeed / distance
 
         return ChassisSpeeds(
             radial.x * distanceSpeed + tangent.x * orbitSpeed,
@@ -174,6 +198,13 @@ fun towerAlign(
     return Drivetrain.driveLive(::computeSpeeds)
         .beforeStarting({
             subscription = Vision.onResult { result, camera ->
+                val localized = Drivetrain.fieldPose != null
+                if (localized != hasFieldPose) {
+                    observations.clear()
+                    lastMeasuredCenter = null
+                    hasFieldPose = localized
+                }
+                val capturePose = Drivetrain.poseAt(result.timestampSeconds) ?: return@onResult
                 val now = Timer.getFPGATimestamp()
                 for (target in result.targets) {
                     if (target.fiducialId !in FieldMapConeZone.towerTagIds) continue
@@ -183,8 +214,7 @@ fun towerAlign(
                         TagObservation(
                             target.fiducialId,
                             robotToCenter,
-                            Drivetrain.pose.translation +
-                                robotToCenter.rotateBy(Drivetrain.pose.rotation),
+                            capturePose.translation + robotToCenter.rotateBy(capturePose.rotation),
                             now,
                         )
                 }
@@ -192,8 +222,10 @@ fun towerAlign(
             timer.restart()
             observations.clear()
             selectedTagId = null
-            selected = false
+            hasFieldPose = Drivetrain.fieldPose != null
             lastMeasuredCenter = null
+            heldDistance = TowerAlignTuning.standoffDistance.asMeters
+            wasDrivingRadially = false
             distancePID.reset()
             rotationPID.reset()
         })

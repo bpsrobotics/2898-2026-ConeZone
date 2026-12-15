@@ -6,14 +6,16 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.studica.frc.AHRS
-import edu.wpi.first.math.VecBuilder
+import edu.wpi.first.math.Matrix
 import edu.wpi.first.math.controller.PIDController
 import edu.wpi.first.math.geometry.Pose2d
-import edu.wpi.first.math.geometry.Pose3d
+import edu.wpi.first.math.geometry.Transform2d
 import edu.wpi.first.math.geometry.Translation2d
 import edu.wpi.first.math.interpolation.TimeInterpolatableBuffer
 import edu.wpi.first.math.kinematics.ChassisSpeeds
 import edu.wpi.first.math.kinematics.SwerveModuleState
+import edu.wpi.first.math.numbers.N1
+import edu.wpi.first.math.numbers.N3
 import edu.wpi.first.networktables.NetworkTableInstance
 import edu.wpi.first.networktables.StructArrayPublisher
 import edu.wpi.first.networktables.StructPublisher
@@ -44,6 +46,8 @@ import swervelib.parser.SwerveParser
 import yams.mechanisms.config.SwerveDriveConfig
 import yams.mechanisms.swerve.SwerveDrive
 import yams.motorcontrollers.SmartMotorControllerConfig.TelemetryVerbosity
+import yams.telemetry.SwerveDriveTelemetry.BooleanTelemetryField
+import yams.telemetry.SwerveDriveTelemetry.StructTelemetryField
 import yams.telemetry.SwerveDriveTelemetryConfig
 import java.io.File
 import java.io.IOException
@@ -95,6 +99,10 @@ object Drivetrain : SubsystemBase() {
             .publish()
     private val posePublisher: StructPublisher<Pose2d> =
         NetworkTableInstance.getDefault().getStructTopic("RobotPose", Pose2d.struct).publish()
+    private val fieldVelocityPublisher: StructPublisher<ChassisSpeeds> =
+        NetworkTableInstance.getDefault()
+            .getStructTopic("Odometry/FieldVelocity", ChassisSpeeds.struct)
+            .publish()
     private val poseHistory = TimeInterpolatableBuffer.createBuffer<Pose2d>(2.0)
 
     /**
@@ -107,15 +115,22 @@ object Drivetrain : SubsystemBase() {
     private val config: SwerveDriveConfig =
         SwerveDriveConfig()
             .withSubsystem(this)
+            // Use the installed NavX's observed turn direction for both yaw and yaw rate.
             .withGyro { navX.angle.degrees }
             .withGyroVelocity { navX.rate.degreesPerSecond }
-            .withGyroInverted(false)
             // .withGyroOffset(...), .withGyroVelocity(...) are also available
             // these controllers are used in [SwerveDrive.driveToPose]:
             .withTranslationController(PIDController(4.0, 0.0, 0.0))
             .withRotationController(PIDController(1.0, 0.0, 0.0))
             .withMaximumChassisSpeed(Constants.MAX_SPEED, Constants.MAX_ANGULAR_SPEED)
-            .withTelemetry("swerve", SwerveDriveTelemetryConfig(TelemetryVerbosity.HIGH))
+            .withTelemetry(
+                "swerve",
+                SwerveDriveTelemetryConfig(TelemetryVerbosity.HIGH)
+                    // Built-in field speed and auto-align use raw gyro yaw.
+                    .withCustom(BooleanTelemetryField.AutoAlignEnabled, false)
+                    .withCustom(StructTelemetryField.FieldRelativeChassisSpeeds, false)
+                    .withCustom(StructTelemetryField.Pose, false),
+            )
 
     private val swerveDevices: SwerveParser.SwerveDriveDevices
     private val swerveDrive: SwerveDrive
@@ -126,10 +141,6 @@ object Drivetrain : SubsystemBase() {
         SwerveParser.parse(Constants.DRIVE_CONFIG)
         swerveDevices = SwerveParser.createSwerveDriveDevices(config)
         swerveDrive = swerveDevices.swerveDrive()
-
-        // Vision odometry is pushed by the Vision subsystem itself via
-        // [addVisionMeasurement] (gated by Vision.enableYagslVision).
-        setVisionMeasurementStdDevs(3.0, 4.0, 5.0)
 
         registerHealth()
     }
@@ -244,18 +255,25 @@ object Drivetrain : SubsystemBase() {
 
     override fun periodic() {
         swerveDrive.updateTelemetry()
+        if (!hasFieldPose) {
+            swerveDrive.field2d.getObject("Robot").setPoses(emptyList<Pose2d>())
+            swerveDrive.field2d.getObject("modules").setPoses(emptyList<Pose2d>())
+        }
         imuOk = imuAlerts().none { it.level == Alerts.Level.ERROR }
-        poseHistory.addSample(Timer.getFPGATimestamp(), pose)
-        posePublisher.set(pose)
+        val currentPose = pose
+        poseHistory.addSample(Timer.getFPGATimestamp(), currentPose)
         swerveStatePublisher.set(swerveDrive.moduleStates)
         if (!enabled) {
             swerveDrive.setRobotRelativeChassisSpeeds(ChassisSpeeds())
             return
         }
-        Vision.setAllCameraReferences(Pose3d(pose))
-        NetworkTableDashboard.putNumber("Odometry/X", pose.x)
-        NetworkTableDashboard.putNumber("Odometry/Y", pose.y)
-        NetworkTableDashboard.putNumber("Odometry/HEADING", pose.rotation.radians)
+        if (hasFieldPose) {
+            posePublisher.set(currentPose)
+            fieldVelocityPublisher.set(fieldVelocity)
+            NetworkTableDashboard.putNumber("Odometry/X", currentPose.x)
+            NetworkTableDashboard.putNumber("Odometry/Y", currentPose.y)
+            NetworkTableDashboard.putNumber("Odometry/HEADING", currentPose.rotation.radians)
+        }
     }
 
     /**
@@ -264,11 +282,10 @@ object Drivetrain : SubsystemBase() {
      * [fieldOrientedAvailable] first.
      */
     fun driveFieldOriented(speeds: ChassisSpeeds) {
-        if (!enabled) {
-            swerveDrive.setRobotRelativeChassisSpeeds(ChassisSpeeds())
-            return
-        }
-        swerveDrive.setFieldRelativeChassisSpeeds(speeds)
+        val robotSpeeds =
+            if (fieldOrientedAvailable) ChassisSpeeds.fromFieldRelativeSpeeds(speeds, pose.rotation)
+            else ChassisSpeeds()
+        driveRobotOriented(robotSpeeds)
     }
 
     fun driveRobotOriented(speeds: ChassisSpeeds) {
@@ -326,7 +343,7 @@ object Drivetrain : SubsystemBase() {
                 },
                 { log ->
                     swerveDrive.modules.forEach { mod ->
-                        log.motor(mod.driveMotorController.name)
+                        log.motor("${mod.name}-drive")
                             .voltage(mod.driveMotorController.voltage)
                             .angularPosition(mod.driveMotorController.mechanismPosition)
                             .angularVelocity(mod.driveMotorController.mechanismVelocity)
@@ -350,7 +367,7 @@ object Drivetrain : SubsystemBase() {
                 },
                 { log ->
                     swerveDrive.modules.forEach { mod ->
-                        log.motor(mod.azimuthMotorController.name)
+                        log.motor("${mod.name}-azimuth")
                             .voltage(mod.azimuthMotorController.voltage)
                             .angularPosition(mod.azimuthMotorController.mechanismPosition)
                             .angularVelocity(mod.azimuthMotorController.mechanismVelocity)
@@ -490,53 +507,45 @@ object Drivetrain : SubsystemBase() {
      * @param velocity The desired ChassisSpeeds of the robot
      */
     fun drive(velocity: ChassisSpeeds, fieldOriented: Boolean = false) {
-        if (!enabled) {
-            swerveDrive.setRobotRelativeChassisSpeeds(ChassisSpeeds())
-            return
-        }
-        if (fieldOriented) swerveDrive.setFieldRelativeChassisSpeeds(velocity)
-        else swerveDrive.setRobotRelativeChassisSpeeds(velocity)
+        if (fieldOriented) driveFieldOriented(velocity) else driveRobotOriented(velocity)
     }
 
-    /** A ChassisSpeeds consumer used to drive the robot (Mainly for the purposes of PathPlanner) */
-    val driveConsumer: (ChassisSpeeds) -> Unit = { fieldSpeeds: ChassisSpeeds ->
-        drive(fieldSpeeds)
+    /** PathPlanner output is robot-relative and requires a valid field pose. */
+    val driveConsumer: (ChassisSpeeds) -> Unit = { speeds ->
+        if (hasFieldPose && fieldOrientedAvailable) driveRobotOriented(speeds) else stop()
     }
 
     private var hasFieldPose = false
+    private var lastPoseReset = Double.NEGATIVE_INFINITY
 
     /**
-     * Method to reset the odometry of the robot to a desired pose.
-     *
-     * @param initialHolonomicPose The desired pose to reset the odometry to.
+     * Reset odometry to a known always-blue field pose, such as a PathPlanner starting pose.
      */
     fun resetOdometry(initialHolonomicPose: Pose2d) {
-        runCatching { swerveDrive.resetOdometry(initialHolonomicPose) }
+        swerveDrive.resetOdometry(initialHolonomicPose)
+        lastPoseReset = Timer.getFPGATimestamp()
+        poseHistory.clear()
+        poseHistory.addSample(lastPoseReset, initialHolonomicPose)
+        hasFieldPose = true
     }
 
     /**
-     * Returns the current pose of the robot, relative to the initial (init/reset) position. Always
-     * available.
+     * Current odometry pose. It is local until the first field fix, then always blue-origin.
+     * Use [fieldPose] when comparing against fixed field coordinates.
      */
     val pose: Pose2d
         get() = swerveDrive.pose
 
     /** Odometry pose at a camera capture time, for latency-corrected calibration. */
     fun poseAt(timestampSeconds: Double): Pose2d? =
-        poseHistory.getSample(timestampSeconds).orElse(null)
+        if (timestampSeconds < lastPoseReset) null
+        else poseHistory.getSample(timestampSeconds).orElse(null)
 
     /**
-     * Returns the current pose of the robot relative to the field, or null until a vision
-     * measurement tells us where on the field we are.
+     * Always-blue pose, or null until vision or an explicit starting pose locates the robot.
      */
     val fieldPose: Pose2d?
         get() = if (hasFieldPose) pose else null
-
-    /** Method to zero the gyro. */
-    fun zeroGyro() {
-        runCatching { swerveDrive.zeroGyro() }
-        hasFieldPose = false
-    }
 
     /**
      * Raw gyro yaw, or `null` when the subsystem is switched off or the IMU is unreadable.
@@ -548,7 +557,7 @@ object Drivetrain : SubsystemBase() {
 
     /** Returns the current field oriented velocity of the robot. */
     val fieldVelocity: ChassisSpeeds
-        get() = swerveDrive.fieldRelativeSpeed
+        get() = ChassisSpeeds.fromRobotRelativeSpeeds(robotVelocity, pose.rotation)
 
     /** Returns the current robot oriented velocity of the robot. */
     val robotVelocity: ChassisSpeeds
@@ -562,36 +571,32 @@ object Drivetrain : SubsystemBase() {
 
     /**
      * Add a vision measurement to the swerve drive's pose estimator. Called by the Vision subsystem
-     * (gated by Vision.enableYagslVision).
+     * Measurements use the always-blue AprilTag layout.
      *
      * @param measurement The pose measurement to add.
      * @param timestamp The timestamp of the pose measurement.
+     * @param stdDevs The measurement's standard deviations in meters, meters, and radians.
      */
     fun addVisionMeasurement(
         measurement: Pose2d,
         timestamp: Double,
-        updateRotation: Boolean = true,
+        stdDevs: Matrix<N3, N1>,
     ) {
-        if (!enabled) return
-        hasFieldPose = true
-        if (updateRotation) swerveDrive.addVisionMeasurement(measurement, timestamp)
-        else
-            swerveDrive.addVisionMeasurement(
-                Pose2d(measurement.x, measurement.y, pose.rotation),
-                timestamp,
-            )
-    }
+        if (!enabled || !timestamp.isFinite() || timestamp <= lastPoseReset) return
+        if (
+            !measurement.x.isFinite() ||
+                !measurement.y.isFinite() ||
+                !measurement.rotation.radians.isFinite()
+        ) return
 
-    /**
-     * Set the standard deviations of the vision measurements.
-     *
-     * @param stdDevX The standard deviation of the X component of the vision measurements.
-     * @param stdDevY The standard deviation of the Y component of the vision measurements.
-     * @param stdDevTheta The standard deviation of the rotational component of the vision
-     *   measurements.
-     */
-    @Suppress("SameParameterValue")
-    private fun setVisionMeasurementStdDevs(stdDevX: Double, stdDevY: Double, stdDevTheta: Double) {
-        swerveDrive.setVisionMeasurementStdDevs(VecBuilder.fill(stdDevX, stdDevY, stdDevTheta))
+        if (!hasFieldPose) {
+            if (!fieldOrientedAvailable) return
+            val capturePose = poseAt(timestamp) ?: return
+            // Apply the robot-relative motion since capture to the first field measurement.
+            resetOdometry(measurement.transformBy(Transform2d(capturePose, pose)))
+            return
+        }
+
+        swerveDrive.addVisionMeasurement(measurement, timestamp, stdDevs)
     }
 }

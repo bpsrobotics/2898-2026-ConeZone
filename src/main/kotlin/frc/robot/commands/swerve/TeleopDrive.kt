@@ -3,11 +3,11 @@ package frc.robot.commands.swerve
 import edu.wpi.first.math.geometry.Translation2d
 import edu.wpi.first.units.measure.AngularVelocity
 import edu.wpi.first.units.measure.LinearVelocity
+import frc.robot.input.OI
 import frc.robot.subsystems.Drivetrain
 import frc.robot.utils.DashboardNumberPublisher
 import frc.robot.utils.metersPerSecond
 import frc.robot.utils.radiansPerSecond
-import frc.robot.utils.rotation2d
 import kotlin.math.pow
 
 /**
@@ -44,10 +44,9 @@ class TeleopDrive(
         slowModeCalc = slowMode()
 
         var translation = Translation2d(forwardVelocity, strafeVelocity)
-        // YAMS converts field speeds with gyro yaw. Pre-rotate only while that conversion is
-        // active.
-        if (robotOriented()) {
-            Drivetrain.rawYaw?.let { translation = translation.rotateBy(it.rotation2d) }
+        if (Drivetrain.fieldOrientedAvailable) {
+            val heading = if (robotOriented()) Drivetrain.pose.rotation else OI.driverForward
+            translation = translation.rotateBy(heading)
         }
 
         translation *= (1.0 - (slowModeCalc.pow(3) * 0.8))

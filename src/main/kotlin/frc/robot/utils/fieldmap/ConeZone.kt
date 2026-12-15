@@ -29,17 +29,20 @@ object FieldMapConeZone {
     /** Tag IDs on the inside walls of the minibot arena. */
     val arenaTagIds = 9..12
 
-    /** Center of each tower station, keyed by its AprilTag ID. */
+    /**
+     * Center of each tower station, keyed by its AprilTag ID. Sheet 3 dimensions the tag faces.
+     * The stations on the end walls and in the corners are centered 7.5 in farther from midfield.
+     */
     val towerCentersByTag: Map<Int, Translation2d> =
         mapOf(
-                1 to Translation2d((-280.5).inches, 0.0.inches),
-                2 to Translation2d((-172.5).inches, 140.0.inches),
+                1 to Translation2d((-288.0).inches, 0.0.inches),
+                2 to Translation2d((-180.0).inches, 140.0.inches),
                 3 to Translation2d(0.0.inches, 140.0.inches),
-                4 to Translation2d(172.5.inches, 140.0.inches),
-                5 to Translation2d(280.5.inches, 0.0.inches),
-                6 to Translation2d(172.5.inches, (-140.0).inches),
+                4 to Translation2d(180.0.inches, 140.0.inches),
+                5 to Translation2d(288.0.inches, 0.0.inches),
+                6 to Translation2d(180.0.inches, (-140.0).inches),
                 7 to Translation2d(0.0.inches, (-140.0).inches),
-                8 to Translation2d((-172.5).inches, (-140.0).inches),
+                8 to Translation2d((-180.0).inches, (-140.0).inches),
             )
             .mapValues { (_, fromCenter) ->
                 fromCenter + Translation2d(fieldLength.asMeters / 2.0, fieldWidth.asMeters / 2.0)

@@ -8,6 +8,7 @@ import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine
 import frc.robot.utils.InvertibleDigitalInput
 import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.SparkWrapper
+import frc.robot.utils.degreesPerSecond
 import frc.robot.utils.volts
 
 object Arm : SubsystemBase() {
@@ -60,7 +61,18 @@ object Arm : SubsystemBase() {
         runEnd({ motor.set(power()) }, { motor.stopMotor() })
 
     fun runIntakeUntilPresent(power: Double): Command =
-        runIntake(power).until { presenceSensor.get() }
+        runIntake(power)
+            .until {
+                val velocity = motor.velocity
+                velocity != null && velocity > 0.degreesPerSecond
+            }
+            .withTimeout(0.3)
+            .andThen(
+                runIntake(power).until {
+                    val velocity = motor.velocity
+                    velocity != null && velocity <= 0.degreesPerSecond
+                },
+            )
 
     fun runIntakeUntilGone(power: Double): Command =
         runIntake(power).until { !presenceSensor.get() }

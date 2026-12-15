@@ -13,15 +13,16 @@ import frc.robot.subsystems.ConeFlipper
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Elevator
 import frc.robot.subsystems.Vision
+import frc.robot.utils.angle
 import frc.robot.utils.degrees
 import frc.robot.utils.getAlliance
 import frc.robot.utils.opposite
+import frc.robot.utils.rotation2d
 import frc.robot.utils.sec
 
 fun OI.driverAndOperatorBindings() {
     // region Drivetrain
-    // Hold to zero the gyro, with a firm rumble on fire. Usage while vision is enabled turns off
-    // vision pose estimation and has a heavy rumble to signify this.
+    // Hold to set driver forward to the robot's heading and pause vision fusion.
     resetGyro.whileTrue(ResetGyroHold())
 
     // Default drive
@@ -77,9 +78,15 @@ fun OI.driverAndOperatorBindings() {
     Trigger { DriverStation.isTeleop() && Drivetrain.enabled && !Drivetrain.fieldOrientedAvailable }
         .onTrue(alternatingRumble().withTimeout(2.0.sec))
 
-    // Cardinal align: Turn to one of the 8 cardinal directions relative to the field
+    // Cardinal align uses the same driver perspective as the translation stick.
     Trigger { driverController.hid.pov != -1 }
-        .whileTrue(driveManager.defineDriver(CardinalAlign { -driverController.hid.pov.degrees }))
+        .whileTrue(
+            driveManager.defineDriver(
+                CardinalAlign {
+                    (driverForward + (-driverController.hid.pov).degrees.rotation2d).angle
+                },
+            ),
+        )
 
     // endregion Drivetrain
 
@@ -88,31 +95,33 @@ fun OI.driverAndOperatorBindings() {
     operatorController.povUp().whileTrue(Arm.runIntake(1.0))
     operatorController.povDown().whileTrue(Arm.runIntake(-1.0))
     operatorController.button(5).whileTrue(Arm.runIntakeUntilPresent(1.0))
-    operatorController.button(3).whileTrue(Arm.runIntakeUntilGone(-1.0))
+    operatorController.button(3).whileTrue(Arm.runIntake(-1.0).withTimeout(0.5))
 
     // endregion
 
     // region Elevator
 
-    operatorController.button(7).whileTrue(Elevator.goToMaxHeight())
+    operatorController.button(8).whileTrue(Elevator.goToMaxHeight())
     operatorController
         .button(6)
-        .onTrue(Elevator.adjustTargetHeight { Elevator.Constants.OPERATOR_STEP })
+        .onTrue(Elevator.adjustTowerHeight { Elevator.Constants.OPERATOR_STEP })
     operatorController
         .button(4)
-        .onTrue(Elevator.adjustTargetHeight { -Elevator.Constants.OPERATOR_STEP })
-    operatorController.button(8).whileTrue(Elevator.goToTargetHeight())
+        .onTrue(Elevator.adjustTowerHeight { -Elevator.Constants.OPERATOR_STEP })
+    operatorController.button(7).whileTrue(Elevator.goToTowerHeight())
     operatorController.button(9).whileTrue(Elevator.goToIntakeHeight())
     operatorController
         .button(11)
-        .onTrue(Elevator.adjustIntakeHeight { -Elevator.Constants.OPERATOR_STEP })
+        .onTrue(Elevator.adjustIntakeHeight { -Elevator.Constants.OPERATOR_STEP / 2.0 })
     operatorController
         .button(12)
-        .onTrue(Elevator.adjustIntakeHeight { Elevator.Constants.OPERATOR_STEP })
+        .onTrue(Elevator.adjustIntakeHeight { Elevator.Constants.OPERATOR_STEP / 2.0 })
 
     // endregion
 
     // region ConeFlipper
 
     operatorController.button(10).whileTrue(ConeFlipper.extend())
+
+    // endregion
 }

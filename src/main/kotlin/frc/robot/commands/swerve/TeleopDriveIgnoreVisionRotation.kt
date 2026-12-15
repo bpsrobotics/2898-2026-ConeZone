@@ -4,6 +4,7 @@ import edu.wpi.first.math.geometry.Translation2d
 import edu.wpi.first.units.measure.Angle
 import edu.wpi.first.units.measure.AngularVelocity
 import edu.wpi.first.units.measure.LinearVelocity
+import frc.robot.input.OI
 import frc.robot.subsystems.Drivetrain
 import frc.robot.utils.DashboardNumberPublisher
 import frc.robot.utils.angle
@@ -66,20 +67,16 @@ class TeleopDriveIgnoreVisionRotation(
         angVelocity *= (1.0 - (slowModeCalc.pow(3) * 0.85))
 
         val yaw = Drivetrain.rawYaw
-        if (yaw == null || !hasGyro) {
-            // No trustworthy gyro reading: behave like plain field-relative teleop.
-            vx = Drivetrain.Constants.MAX_SPEED * forwardVelocity
-            vy = Drivetrain.Constants.MAX_SPEED * strafeVelocity
-        } else {
-            // Rotate the unitless stick vector, then scale into velocities (same shape as the
-            // fallback above). Note: Translation2d.measureX/Y are Distances, not velocities.
-            val rotated =
-                Translation2d(forwardVelocity, strafeVelocity)
-                    .rotateBy((Drivetrain.pose.rotation.angle - (yaw + angleOffset)).rotation2d)
-
-            vx = Drivetrain.Constants.MAX_SPEED * rotated.x
-            vy = Drivetrain.Constants.MAX_SPEED * rotated.y
+        var translation = Translation2d(forwardVelocity, strafeVelocity)
+        if (yaw != null) {
+            translation = translation.rotateBy(OI.driverForward)
+            if (hasGyro) {
+                val correction = Drivetrain.pose.rotation.angle - (yaw + angleOffset)
+                translation = translation.rotateBy(correction.rotation2d)
+            }
         }
+        vx = Drivetrain.Constants.MAX_SPEED * translation.x
+        vy = Drivetrain.Constants.MAX_SPEED * translation.y
         omega = Drivetrain.Constants.MAX_ANGULAR_SPEED * angVelocity
     }
 }

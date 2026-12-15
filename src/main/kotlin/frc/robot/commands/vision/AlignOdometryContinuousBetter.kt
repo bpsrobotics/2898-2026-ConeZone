@@ -31,6 +31,7 @@ fun alignOdometryContinuousBetter(
     rotationPID.enableContinuousInput(-180.degrees.asRadians, 180.degrees.asRadians)
 
     fun computeSpeeds(): ChassisSpeeds {
+        if (Drivetrain.fieldPose == null) return ChassisSpeeds()
         val targetPose2d = targetPose2dProvider()
 
         NetworkTableInstance.getDefault().getStructTopic("RobotPose", Pose2d.struct).publish()

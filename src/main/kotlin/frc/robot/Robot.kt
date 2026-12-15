@@ -10,6 +10,7 @@ import edu.wpi.first.wpilibj.TimedRobot
 import edu.wpi.first.wpilibj2.command.Command
 import edu.wpi.first.wpilibj2.command.CommandScheduler
 import edu.wpi.first.wpilibj2.command.InstantCommand
+import frc.robot.input.OI
 import frc.robot.subsystems.Vision
 import frc.robot.utils.NetworkTableDashboard
 
@@ -61,6 +62,7 @@ class Robot : TimedRobot() {
     /** This function is called once each time the robot enters Disabled mode. */
     override fun disabledInit() {
         Vision.enablePoseEstimation = true
+        OI.useAllianceDriverForward()
     }
 
     override fun disabledPeriodic() {}
@@ -68,6 +70,7 @@ class Robot : TimedRobot() {
     /** This autonomous runs the autonomous command selected by your [RobotContainer] class. */
     override fun autonomousInit() {
         autoCommand = Autos.autonomousCommand
+        edu.wpi.first.wpilibj.DataLogManager.log("Autonomous selected: ${autoCommand.name}")
         autoCommand.let { CommandScheduler.getInstance().schedule(autoCommand) }
     }
 

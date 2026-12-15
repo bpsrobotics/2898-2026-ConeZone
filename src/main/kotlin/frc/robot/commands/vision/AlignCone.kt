@@ -9,6 +9,7 @@ import edu.wpi.first.wpilibj.Timer
 import edu.wpi.first.wpilibj2.command.Command
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Vision
+import frc.robot.utils.DashboardNumber
 import frc.robot.utils.MovingAverage
 import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.asRadians
@@ -36,7 +37,7 @@ private const val ALIGN_CONE_PIPELINE_SETTLE_SECONDS = 0.15
 /** Number of recent target-yaw samples to average when smoothing measurement jitter. */
 private const val ALIGN_CONE_YAW_WINDOW = 3
 
-private const val ALIGN_CONE_AREA_THRESHOLD = 12
+private val ALIGN_CONE_AREA_THRESHOLD by DashboardNumber(12.0, "AlignCone")
 
 /**
  * Adjusting the circularity threshold:
@@ -223,7 +224,9 @@ fun alignCone(
                     // harmless.
                     NetworkTableDashboard.putBoolean("AlignCone/haveTarget", result.hasTargets())
                     val largest =
-                        result.targets.filter { targetIsUpright(it) }.maxByOrNull { it.area }
+                        result.targets
+                            // .filter { targetIsUpright(it) }
+                            .maxByOrNull { it.area }
                     NetworkTableDashboard.putBoolean("AlignCone/haveUprightTarget", largest != null)
                     if (largest == null) return@onConeResult
                     val now = timer.get()

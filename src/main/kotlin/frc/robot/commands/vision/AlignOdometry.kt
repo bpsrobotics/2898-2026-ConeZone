@@ -33,6 +33,7 @@ fun alignOdometry(
     rotationPID.enableContinuousInput(-180.degrees.asRadians, 180.degrees.asRadians)
 
     fun computeSpeeds(): ChassisSpeeds {
+        if (Drivetrain.fieldPose == null) return ChassisSpeeds()
         NetworkTableInstance.getDefault().getStructTopic("RobotPose", Pose2d.struct).publish()
 
         var rotationSpeed = rotationPID.calculate(Drivetrain.pose.rotation.radians)

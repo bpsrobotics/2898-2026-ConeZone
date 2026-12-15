@@ -13,13 +13,8 @@ import frc.robot.utils.asSeconds
 import frc.robot.utils.sec
 
 /**
- * Hold-to-confirm gyro reset, bound to [OI.resetGyro].
- * - If vision odometry is on at press time, the hold is long ([longHold]) and firing also turns off
- *   YAGSL vision pose estimation, leaving odometry relative to the zeroed heading for the rest of
- *   the match. Full vision stays alive: tag-relative aligners don't need the field frame, so the
- *   driver simply doesn't call them.
- * - If the feed is already off (or never worked), the hold is short ([shortHold]) and firing just
- *   re-zeroes the gyro.
+ * Hold to point driver-relative forward along the current robot heading.
+ * The long hold also pauses vision fusion until disabled. The gyro and field pose stay intact.
  *
  * Slight buzz while arming, firm buzz once fired so the driver knows to release. Requires [OI] only
  * for rumble — deliberately not [Drivetrain], so holding the button never cancels driving.
@@ -52,7 +47,7 @@ class ResetGyroHold : Command() {
         if (!fired && timer.hasElapsed(threshold.asSeconds)) {
             fired = true
             if (disablesVision) Vision.enablePoseEstimation = false
-            Drivetrain.zeroGyro()
+            OI.resetDriverForward()
         }
         OI.driverController.setRumble(
             GenericHID.RumbleType.kBothRumble,
