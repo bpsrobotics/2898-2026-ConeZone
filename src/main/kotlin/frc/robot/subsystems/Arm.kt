@@ -2,13 +2,19 @@ package frc.robot.subsystems
 
 import com.revrobotics.spark.SparkLowLevel.MotorType
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode
+import edu.wpi.first.units.Units
+import edu.wpi.first.units.measure.Time
 import edu.wpi.first.wpilibj2.command.Command
+import edu.wpi.first.wpilibj2.command.Commands
 import edu.wpi.first.wpilibj2.command.SubsystemBase
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine
+import frc.robot.utils.DashboardMeasure
 import frc.robot.utils.InvertibleDigitalInput
 import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.SparkWrapper
+import frc.robot.utils.convert
 import frc.robot.utils.degreesPerSecond
+import frc.robot.utils.sec
 import frc.robot.utils.volts
 
 object Arm : SubsystemBase() {
@@ -34,7 +40,7 @@ object Arm : SubsystemBase() {
         SysIdRoutine(
             SysIdRoutine.Config(),
             SysIdRoutine.Mechanism(
-                { voltage -> motor.setVoltage(voltage.`in`(edu.wpi.first.units.Units.Volts)) },
+                { voltage -> motor.setVoltage(voltage.convert(Units.Volts)) },
                 { log ->
                     val entry = log.motor("arm")
                     entry.voltage(motor.lastControl.volts)
@@ -60,19 +66,20 @@ object Arm : SubsystemBase() {
     fun runIntake(power: () -> Double): Command =
         runEnd({ motor.set(power()) }, { motor.stopMotor() })
 
-    fun runIntakeUntilPresent(power: Double): Command =
-        runIntake(power)
-            .until {
-                val velocity = motor.velocity
-                velocity != null && velocity > 0.degreesPerSecond
-            }
-            .withTimeout(0.3)
-            .andThen(
-                runIntake(power).until {
-                    val velocity = motor.velocity
-                    velocity != null && velocity <= 0.degreesPerSecond
-                },
-            )
+    private val intakeSpinUpTimeout by DashboardMeasure(Units.Seconds, 0.3.sec, "Arm")
+
+    fun runIntakeUntilPresent(power: Double, stallTimeout: Time? = null): Command {
+        val spinUp =
+            Commands.waitUntil { motor.velocity?.let { it > 0.degreesPerSecond } == true }
+                .withTimeout(intakeSpinUpTimeout)
+        val waitForStall = Commands.waitUntil {
+            motor.velocity?.let { it <= 0.degreesPerSecond } == true
+        }
+        return Commands.deadline(
+            spinUp.andThen(stallTimeout?.let(waitForStall::withTimeout) ?: waitForStall),
+            runIntake(power),
+        )
+    }
 
     fun runIntakeUntilGone(power: Double): Command =
         runIntake(power).until { !presenceSensor.get() }

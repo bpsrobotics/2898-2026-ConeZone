@@ -19,10 +19,13 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 private object HeadingHoldTuning {
-    var minTranslation by DashboardMeasure(Units.MetersPerSecond, 0.10.metersPerSecond, "DriveManager/HeadingHold")
-    var turnDeadband by DashboardMeasure(Units.RadiansPerSecond, 0.02.radiansPerSecond, "DriveManager/HeadingHold")
+    var minTranslation by
+        DashboardMeasure(Units.MetersPerSecond, 0.10.metersPerSecond, "DriveManager/HeadingHold")
+    var turnDeadband by
+        DashboardMeasure(Units.RadiansPerSecond, 0.02.radiansPerSecond, "DriveManager/HeadingHold")
     var tolerance by DashboardMeasure(Units.Degrees, 1.0.degrees, "DriveManager/HeadingHold")
-    var maxCorrection by DashboardMeasure(Units.RadiansPerSecond, 0.5.radiansPerSecond, "DriveManager/HeadingHold")
+    var maxCorrection by
+        DashboardMeasure(Units.RadiansPerSecond, 0.5.radiansPerSecond, "DriveManager/HeadingHold")
 }
 
 class DriveManager() : Command() {
@@ -92,7 +95,8 @@ class DriveManager() : Command() {
         if (
             rotationRequest?.priority != DriverPriority.BASE_TELEOP.ordinal ||
                 yaw == null ||
-                abs(speeds.omegaRadiansPerSecond) > HeadingHoldTuning.turnDeadband.`in`(Units.RadiansPerSecond) ||
+                abs(speeds.omegaRadiansPerSecond) >
+                    HeadingHoldTuning.turnDeadband.`in`(Units.RadiansPerSecond) ||
                 hypot(speeds.vxMetersPerSecond, speeds.vyMetersPerSecond) <
                     HeadingHoldTuning.minTranslation.`in`(Units.MetersPerSecond)
         ) {
@@ -143,9 +147,7 @@ class DriveManager() : Command() {
                 requests.filter { it.vy != null && it.isEnabled }.maxByOrNull { it.priority }?.vy
                     ?: 0.0.metersPerSecond
             val rotationRequest =
-                requests
-                    .filter { it.omega != null && it.isEnabled }
-                    .maxByOrNull { it.priority }
+                requests.filter { it.omega != null && it.isEnabled }.maxByOrNull { it.priority }
             val speeds = ChassisSpeeds(vx, vy, rotationRequest?.omega ?: 0.0.radiansPerSecond)
             applyHeadingHold(speeds, rotationRequest)
             Drivetrain.driveFieldOriented(speeds)

@@ -37,41 +37,43 @@ internal class GridPathfinder(private val grid: NavigationGrid) : Pathfinder {
             }
             .id
 
-    override fun setStartPosition(startPosition: Translation2d) =
-        lock.withLock {
-            if (start != startPosition) {
-                start = startPosition
-                request()
-            }
-        }
+    internal fun isOpen(point: Translation2d): Boolean {
+        val cell = grid.cell(point)
+        return cell >= 0 && !grid.blocked[cell]
+    }
 
-    override fun setGoalPosition(goalPosition: Translation2d) =
-        lock.withLock {
-            goal = goalPosition
+    override fun setStartPosition(startPosition: Translation2d) = lock.withLock {
+        if (start != startPosition) {
+            start = startPosition
             request()
         }
+    }
+
+    override fun setGoalPosition(goalPosition: Translation2d) = lock.withLock {
+        goal = goalPosition
+        request()
+    }
 
     override fun setDynamicObstacles(
         obstacles: List<Pair<Translation2d, Translation2d>>,
         currentRobotPos: Translation2d,
-    ) =
-        lock.withLock {
-            dynamic.fill(false)
-            for (obstacle in obstacles) {
-                val a = obstacle.first
-                val b = obstacle.second
-                if (!grid.finite(a) || !grid.finite(b)) continue
-                val minX = grid.coordinate(minOf(a.x, b.x)).coerceAtLeast(0)
-                val maxX = grid.coordinate(maxOf(a.x, b.x)).coerceAtMost(grid.width - 1)
-                val minY = grid.coordinate(minOf(a.y, b.y)).coerceAtLeast(0)
-                val maxY = grid.coordinate(maxOf(a.y, b.y)).coerceAtMost(grid.height - 1)
-                for (y in minY..maxY) {
-                    for (x in minX..maxX) dynamic[y * grid.width + x] = true
-                }
+    ) = lock.withLock {
+        dynamic.fill(false)
+        for (obstacle in obstacles) {
+            val a = obstacle.first
+            val b = obstacle.second
+            if (!grid.finite(a) || !grid.finite(b)) continue
+            val minX = grid.coordinate(minOf(a.x, b.x)).coerceAtLeast(0)
+            val maxX = grid.coordinate(maxOf(a.x, b.x)).coerceAtMost(grid.width - 1)
+            val minY = grid.coordinate(minOf(a.y, b.y)).coerceAtLeast(0)
+            val maxY = grid.coordinate(maxOf(a.y, b.y)).coerceAtMost(grid.height - 1)
+            for (y in minY..maxY) {
+                for (x in minX..maxX) dynamic[y * grid.width + x] = true
             }
-            start = currentRobotPos
-            request()
         }
+        start = currentRobotPos
+        request()
+    }
 
     private fun request() {
         revision++
@@ -158,16 +160,17 @@ internal class GridPathfinder(private val grid: NavigationGrid) : Pathfinder {
     companion object {
         fun fromDeploy(): GridPathfinder {
             val file = Filesystem.getDeployDirectory().resolve("pathplanner/navgrid.json")
-            val grid =
-                runCatching { NavigationGrid.read(file) }
-                    .getOrElse {
-                        DriverStation.reportError(
-                            "Cannot load PathPlanner navgrid: ${it.message}",
-                            false,
-                        )
-                        // Fail closed if the obstacle data is missing or malformed.
-                        NavigationGrid(1, 1, 1.0, BooleanArray(1) { true })
-                    }
+            val grid = runCatching {
+                NavigationGrid.read(file)
+            }
+                .getOrElse {
+                    DriverStation.reportError(
+                        "Cannot load PathPlanner navgrid: ${it.message}",
+                        false,
+                    )
+                    // Fail closed if the obstacle data is missing or malformed.
+                    NavigationGrid(1, 1, 1.0, BooleanArray(1) { true })
+                }
             return GridPathfinder(grid)
         }
     }

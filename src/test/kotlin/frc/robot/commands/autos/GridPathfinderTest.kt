@@ -145,28 +145,9 @@ class GridPathfinderTest {
                     Translation2d(field.centerlineX + 4.0 * side, 6.5),
                 )
             for ((tag, tower) in field.towerCentersByTag) {
-                if ((tower.x - field.centerlineX) * side < 0) continue
-                val inward =
-                    when (tag) {
-                        1 -> Translation2d(1.0, 0.0)
-                        5 -> Translation2d(-1.0, 0.0)
-                        3 -> Translation2d(3.0 * side, -1.0)
-                        7 -> Translation2d(3.0 * side, 1.0)
-                        2,
-                        4 -> Translation2d(0.0, -1.0)
-                        else -> Translation2d(0.0, 1.0)
-                    }
-                val outward = inward / inward.norm
-                val heading = (-outward).angle
-                val drop =
-                    if (tag == 1) {
-                        tower + outward * 0.6813 +
-                            Translation2d(0.0416, heading + Rotation2d.kCCW_90deg)
-                    } else {
-                        tower + outward * 0.9
-                    }
-                val dropHeading = if (tag == 1) heading + Rotation2d.fromDegrees(1.19) else heading
-                val end = drop - Translation2d(1.feet.asMeters, dropHeading)
+                if (tag == 3 || tag == 7 || (tower.x - field.centerlineX) * side < 0) continue
+                val drop = field.towerDropPose(tag, TowerAutoTuning.minimumPathfindingStandoff)
+                val end = field.towerStagingPose(drop, 1.feet).translation
                 for (start in starts) {
                     planner.setDynamicObstacles(listOf(forbidden), start)
                     val path =

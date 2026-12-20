@@ -9,15 +9,18 @@ import edu.wpi.first.wpilibj.Timer
 import edu.wpi.first.wpilibj2.command.Command
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Vision
+import frc.robot.utils.DashboardMeasure
 import frc.robot.utils.DashboardNumber
 import frc.robot.utils.MovingAverage
 import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.asRadians
+import frc.robot.utils.asSeconds
 import frc.robot.utils.controls.toPID
 import frc.robot.utils.convert
 import frc.robot.utils.degrees
 import frc.robot.utils.getAlliance
 import frc.robot.utils.radiansPerSecond
+import frc.robot.utils.sec
 import org.photonvision.targeting.PhotonTrackedTarget
 import org.photonvision.targeting.TargetCorner
 import kotlin.math.PI
@@ -31,8 +34,8 @@ private val alignConeRotationPID = Drivetrain.Constants.ROTATION_PID.toPID()
 /** How long the last seen cone keeps steering the robot after the pipeline stops reporting it. */
 private const val ALIGN_CONE_TARGET_TIMEOUT_SECONDS = 0.15
 
-/** Time for the camera to settle after switching pipelines before its targets are trusted. */
-private const val ALIGN_CONE_PIPELINE_SETTLE_SECONDS = 0.15
+private val pipelineDebounce by DashboardMeasure(Units.Seconds, 0.06.sec, "AlignCone")
+private val pipelineSettleTime by DashboardMeasure(Units.Seconds, 0.15.sec, "AlignCone")
 
 /** Number of recent target-yaw samples to average when smoothing measurement jitter. */
 private const val ALIGN_CONE_YAW_WINDOW = 3
@@ -166,9 +169,7 @@ private fun targetIsUpright(target: PhotonTrackedTarget): Boolean {
 }
 
 /**
- * Turns the robot toward the largest cone of the current alliance color. The AR0234 pipeline is
- * switched to red or blue for the duration and restored to the driver feed afterward. Runs until
- * the cone is centered for a few frames, or until interrupted.
+ * Tracks the requested cone pipeline throughout the hold and restores the driver feed on release.
  */
 fun alignCone(
     pipelineSupplier: () -> Vision.ConePipeline = {
@@ -179,20 +180,37 @@ fun alignCone(
 ): Command {
     val rotationPID = alignConeRotationPID
     rotationPID.enableContinuousInput(-PI, PI)
-    val timer = Timer()
     val maxOmega = maxRotSpeed.convert(Units.RadiansPerSecond)
 
     var subscription: Vision.Subscription? = null
     var cone: PhotonTrackedTarget? = null
     var timeSinceConeSeen = 0.0
-    var alignedFrames = 0
+    var requestedPipeline: Vision.ConePipeline? = null
+    var activePipeline: Vision.ConePipeline? = null
+    var requestSince = 0.0
+    var acceptFramesAfter = Double.POSITIVE_INFINITY
     // Smooths measurement jitter on the cone's yaw. Small window keeps feedback-loop lag low.
     val yawFilter = MovingAverage(ALIGN_CONE_YAW_WINDOW)
     val areaFilter = MovingAverage(ALIGN_CONE_YAW_WINDOW)
 
     fun computeSpeeds(): ChassisSpeeds {
-        val target = cone
-        if (target == null || timer.get() - timeSinceConeSeen > ALIGN_CONE_TARGET_TIMEOUT_SECONDS) {
+        val now = Timer.getFPGATimestamp()
+        val requested = pipelineSupplier()
+        if (requested != requestedPipeline) {
+            requestedPipeline = requested
+            requestSince = now
+            cone = null
+            rotationPID.reset()
+        }
+        if (requested != activePipeline) {
+            if (now - requestSince >= pipelineDebounce.asSeconds) {
+                Vision.pipeline = requested
+                activePipeline = requested
+                acceptFramesAfter = now + pipelineSettleTime.asSeconds
+            }
+            return ChassisSpeeds()
+        }
+        if (cone == null || now - timeSinceConeSeen > ALIGN_CONE_TARGET_TIMEOUT_SECONDS) {
             return ChassisSpeeds()
         }
 
@@ -212,12 +230,16 @@ fun alignCone(
     return Drivetrain.driveLiveRobotOriented(::computeSpeeds)
         .beforeStarting(
             {
-                timer.restart()
-                Vision.pipeline = pipelineSupplier()
+                requestedPipeline = null
+                activePipeline = null
+                acceptFramesAfter = Double.POSITIVE_INFINITY
                 subscription = Vision.onConeResult { result, _ ->
                     // The camera takes a few frames to adjust after a pipeline switch; ignore
                     // targets until it has settled.
-                    if (timer.get() < ALIGN_CONE_PIPELINE_SETTLE_SECONDS) {
+                    if (
+                        activePipeline != pipelineSupplier() ||
+                            !(result.timestampSeconds >= acceptFramesAfter)
+                    ) {
                         return@onConeResult
                     }
                     // The pipelines are largest-first, but pick explicitly so ordering changes are
@@ -229,7 +251,7 @@ fun alignCone(
                             .maxByOrNull { it.area }
                     NetworkTableDashboard.putBoolean("AlignCone/haveUprightTarget", largest != null)
                     if (largest == null) return@onConeResult
-                    val now = timer.get()
+                    val now = Timer.getFPGATimestamp()
                     val yaw = largest.yaw.degrees.asRadians
                     // Restart the filter when the cone is (re)acquired after a gap so stale samples
                     // don't pull the estimate toward a previously-seen position.
@@ -247,18 +269,9 @@ fun alignCone(
                 }
                 rotationPID.reset()
                 cone = null
-                alignedFrames = 0
             },
             Vision,
         )
-        .until {
-            val aligned =
-                cone != null &&
-                    yawFilter.average.absoluteValue < 2.degrees.asRadians &&
-                    areaFilter.average > ALIGN_CONE_AREA_THRESHOLD
-            if (aligned) alignedFrames += 1 else alignedFrames = 0
-            alignedFrames > 3
-        }
         .finallyDo(
             Runnable {
                 subscription?.close()

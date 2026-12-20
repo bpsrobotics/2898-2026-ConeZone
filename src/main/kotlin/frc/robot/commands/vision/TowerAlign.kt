@@ -130,7 +130,8 @@ fun towerAlign(
         val now = Timer.getFPGATimestamp()
         if (
             selectedTagId == null &&
-                (timer.hasElapsed(TowerAlignTuning.selectionSettleTime) || observations.isNotEmpty())
+                (timer.hasElapsed(TowerAlignTuning.selectionSettleTime) ||
+                    observations.isNotEmpty())
         ) {
             selectTower(now)
         }
@@ -160,7 +161,8 @@ fun towerAlign(
         val distanceSpeed =
             when {
                 drivingRadially -> radialInput * approachLimit
-                sticksCentered && abs(distanceError) <= TowerAlignTuning.distanceTolerance.asMeters -> {
+                sticksCentered &&
+                    abs(distanceError) <= TowerAlignTuning.distanceTolerance.asMeters -> {
                     distancePID.reset()
                     0.0
                 }
@@ -176,14 +178,16 @@ fun towerAlign(
                 rotationPID.reset()
                 0.0
             } else {
-                rotationPID.calculate(pose.rotation.radians, radial.angle.radians)
+                rotationPID
+                    .calculate(pose.rotation.radians, radial.angle.radians)
                     .coerceIn(-turnLimit, turnLimit)
             }
         // Reserve turn authority for heading correction before allowing tangential motion.
         val orbitLimit = distance * (turnLimit - abs(headingCorrection))
         val orbitSpeed =
             (-requestedOrbit *
-                    TowerAlignTuning.maxOrbitSpeed.convert(Units.MetersPerSecond) * slowScale)
+                    TowerAlignTuning.maxOrbitSpeed.convert(Units.MetersPerSecond) *
+                    slowScale)
                 .coerceIn(-orbitLimit, orbitLimit)
         // The line of sight rotates opposite the robot's tangential motion.
         val rotationSpeed = headingCorrection - orbitSpeed / distance

@@ -24,7 +24,10 @@ import edu.wpi.first.wpilibj2.command.Commands
 import frc.robot.commands.autos.GridPathfinder
 import frc.robot.commands.autos.registerTowerAutos
 import frc.robot.commands.autos.simpleDriveAuto
+import frc.robot.subsystems.Arm
 import frc.robot.subsystems.Drivetrain
+import frc.robot.subsystems.Elevator
+import frc.robot.utils.DashboardMeasure
 import frc.robot.utils.DashboardNumber
 import frc.robot.utils.NetworkTableDashboard
 import frc.robot.utils.asMeters
@@ -36,6 +39,7 @@ import frc.robot.utils.metersPerSecond
 import frc.robot.utils.metersPerSecondSquared
 import frc.robot.utils.radiansPerSecond
 import frc.robot.utils.radiansPerSecondSquared
+import frc.robot.utils.sec
 import kotlin.math.PI
 
 object Autos {
@@ -45,13 +49,42 @@ object Autos {
     private var translationKp by DashboardNumber(5.0, "Autos")
     private var rotationKp by DashboardNumber(5.0, "Autos")
     private var autoCommandChooser = SendableChooser<Command>()
+    private val idleAuto = Commands.none()
+    private val preparedAutos = mutableMapOf<Command, Command>()
+    private val preloadStallTimeout by DashboardMeasure(Units.Seconds, 2.sec, "Autos")
+    private val preloadIntakePower by DashboardNumber(1.0, "Autos")
+    private val homeTimeout by DashboardMeasure(Units.Seconds, 2.sec, "Autos")
+
     val autonomousCommand: Command
-        get() = autoCommandChooser.selected ?: Commands.none()
+        get() {
+            val selected = autoCommandChooser.selected ?: idleAuto
+            return preparedAutos.getOrPut(selected) {
+                Commands.defer(
+                        {
+                            Commands.deadline(
+                                    Arm.runIntakeUntilPresent(
+                                        preloadIntakePower,
+                                        preloadStallTimeout,
+                                    ),
+                                    Elevator.keepStopped(),
+                                )
+                                .andThen(Elevator.homeIfNeeded().withTimeout(homeTimeout))
+                        },
+                        setOf(Arm, Elevator),
+                    )
+                    .andThen(selected)
+                    .withName(selected.name)
+            }
+        }
+
+    internal val gridPathfinder by lazy { GridPathfinder.fromDeploy() }
 
     fun addAutos() {
-        Pathfinding.setPathfinder(GridPathfinder.fromDeploy())
-        val config =
-            runCatching { RobotConfig.fromGUISettings() }.getOrElse { error ->
+        Pathfinding.setPathfinder(gridPathfinder)
+        val config = runCatching {
+            RobotConfig.fromGUISettings()
+        }
+            .getOrElse { error ->
                 DriverStation.reportError(
                     "Could not load PathPlanner settings: ${error.message}",
                     false,
@@ -82,7 +115,11 @@ object Autos {
             { Drivetrain.robotVelocity },
             { speeds ->
                 pathPlannerOutputLog.append(
-                    doubleArrayOf(speeds.vxMetersPerSecond, speeds.vyMetersPerSecond, speeds.omegaRadiansPerSecond),
+                    doubleArrayOf(
+                        speeds.vxMetersPerSecond,
+                        speeds.vyMetersPerSecond,
+                        speeds.omegaRadiansPerSecond,
+                    ),
                 )
                 Drivetrain.driveConsumer(speeds)
             },

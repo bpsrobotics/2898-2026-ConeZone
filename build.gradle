@@ -1,3 +1,6 @@
+import edu.wpi.first.gradlerio.GradleRIOPlugin
+import java.security.MessageDigest
+
 plugins {
     id "java"
     id "edu.wpi.first.GradleRIO" version "2026.2.1"
@@ -10,6 +13,36 @@ java {
 }
 
 def ROBOT_MAIN_CLASS = "frc.robot.Main"
+
+def robotBuildRoot = projectDir.toPath()
+def robotBuildInputs = fileTree(projectDir) {
+    include 'src/main/**', 'vendordeps/*.json', 'build.gradle', 'settings.gradle',
+            'gradle/wrapper/gradle-wrapper.properties'
+}
+def robotBuildHashFile = layout.buildDirectory.file('generated/robot-build/frc/robot/build-hash.txt')
+def generateRobotBuildHash = tasks.register('generateRobotBuildHash') {
+    inputs.files(robotBuildInputs).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(robotBuildHashFile)
+    doLast {
+        def digest = MessageDigest.getInstance('SHA-256')
+        def fileDigest = MessageDigest.getInstance('SHA-256')
+        def inputsByPath = robotBuildInputs.files.collectEntries { file ->
+            def path = robotBuildRoot.relativize(file.toPath()).join('/')
+            [(path): file]
+        }.sort()
+        inputsByPath.each { path, file ->
+            digest.update(path.getBytes('UTF-8'))
+            digest.update((byte) 0)
+            digest.update(fileDigest.digest(file.bytes))
+        }
+        def hashFile = robotBuildHashFile.get().asFile
+        hashFile.parentFile.mkdirs()
+        hashFile.setText(digest.digest().encodeHex().toString(), 'UTF-8')
+    }
+}
+tasks.named('processResources') {
+    from(generateRobotBuildHash) { into 'frc/robot' }
+}
 
 // Define my targets (RoboRIO) and artifacts (deployable files)
 // This is added by GradleRIO's backing project DeployUtils.
@@ -28,14 +61,55 @@ deploy {
                 // getTargetTypeClass is a shortcut to get the class type using a string
 
                 frcJava(getArtifactTypeClass('FRCJavaArtifact')) {
+                    // Keep native commit headroom on the 256 MiB roboRIO.
+                    jvmArgs.addAll(['-Xms16m', '-Xmx24m', '-XX:ReservedCodeCacheSize=8m',
+                                    '-XX:ErrorFile=/home/lvuser/hs_err_pid%p.log'])
+                    predeploy.add({ ctx ->
+                        def result = ctx.execute('''|set -eu
+                            |memory_kib=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+                            |if [ "$memory_kib" -ge 307200 ] ||
+                            |   [ "$(cat /proc/sys/vm/overcommit_memory)" != 2 ]; then
+                            |    exit 0
+                            |fi
+                            |
+                            |# Run after NI's S99nisetcommitratio on subsequent boots.
+                            |hook=/etc/init.d/conezone-commit-budget
+                            |boot_hook=/etc/rcS.d/S99zconezone-commit-budget
+                            |cat > "$hook.tmp" <<'EOF'
+                            |#!/bin/sh
+                            |case "$1" in
+                            |    start)
+                            |        if [ "$(cat /proc/sys/vm/overcommit_memory)" = 2 ] &&
+                            |           [ "$(cat /proc/sys/vm/overcommit_ratio)" -lt 96 ]; then
+                            |            echo 96 > /proc/sys/vm/overcommit_ratio
+                            |        fi
+                            |        ;;
+                            |esac
+                            |EOF
+                            |chmod 755 "$hook.tmp"
+                            |mv "$hook.tmp" "$hook"
+                            |ln -sfn ../init.d/conezone-commit-budget "$boot_hook"
+                            |"$boot_hook" start
+                            |sysctl vm.overcommit_ratio
+                        '''.stripMargin())
+                        if (result.exitCode != 0) {
+                            throw new GradleException("Could not install roboRIO memory hook: " + result.result)
+                        }
+                    } as Action)
                 }
 
                 // Static files artifact
                 frcStaticFileDeploy(getArtifactTypeClass('FileTreeArtifact')) {
-                    files = project.fileTree('src/main/deploy')
+                    files = project.fileTree('src/main/deploy') { exclude 'pathplanner/autos/**' }
                     directory = '/home/lvuser/deploy'
-                    deleteOldFiles = false // Change to true to delete files on roboRIO that no
-                    // longer exist in deploy directory of this project
+                    deleteOldFiles = false
+                }
+
+                // PathPlanner discovers every auto in this directory, including stale deployments.
+                pathPlannerAutosDeploy(getArtifactTypeClass('FileTreeArtifact')) {
+                    files = project.fileTree('src/main/deploy/pathplanner/autos')
+                    directory = '/home/lvuser/deploy/pathplanner/autos'
+                    deleteOldFiles = true
                 }
             }
         }
@@ -47,9 +121,6 @@ def deployArtifact = deploy.targets.roborio.artifacts.frcJava
 // Set to true to use debug for all targets including JNI, which will drastically impact
 // performance.
 wpi.java.debugJni = false
-
-// Set this to true to enable desktop support.
-def includeDesktopSupport = false
 
 // Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
 // Also defines JUnit 5.
@@ -103,7 +174,7 @@ jar {
     from('src') { into 'backup/src' }
     from('vendordeps') { into 'backup/vendordeps' }
     from('build.gradle') { into 'backup' }
-    manifest edu.wpi.first.gradlerio.GradleRIOPlugin.javaManifest(ROBOT_MAIN_CLASS)
+    manifest GradleRIOPlugin.javaManifest(ROBOT_MAIN_CLASS)
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
 }
 
@@ -113,7 +184,7 @@ wpi.java.configureExecutableTasks(jar)
 wpi.java.configureTestTasks(test)
 
 // Configure string concat to always inline compile
-tasks.withType(JavaCompile) {
+tasks.withType(JavaCompile).configureEach {
     options.compilerArgs.add '-XDstringConcat=inline'
 }
 

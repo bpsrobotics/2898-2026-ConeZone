@@ -38,23 +38,12 @@ object OI : SubsystemBase() {
         defaultCommand = rumble(GenericHID.RumbleType.kBothRumble, 0.0)
     }
 
-    private var driverForwardOverride: Rotation2d? = null
-
-    /** Direction of joystick forward in the odometry frame. */
+    /** Direction of joystick forward in the always-blue field frame. */
     val driverForward: Rotation2d
         get() =
-            driverForwardOverride
-                ?: if (DriverStation.getAlliance().orElse(null) == DriverStation.Alliance.Red)
-                    Rotation2d.kPi
-                else Rotation2d.kZero
-
-    fun resetDriverForward() {
-        driverForwardOverride = Drivetrain.pose.rotation
-    }
-
-    fun useAllianceDriverForward() {
-        driverForwardOverride = null
-    }
+            if (DriverStation.getAlliance().orElse(null) == DriverStation.Alliance.Red)
+                Rotation2d.kPi
+            else Rotation2d.kZero
 
     val driveManager = DriveManager()
 

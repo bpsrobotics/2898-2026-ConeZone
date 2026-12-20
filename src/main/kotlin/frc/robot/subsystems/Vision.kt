@@ -32,13 +32,13 @@ import frc.robot.utils.inches
 import frc.robot.utils.meters
 import frc.robot.utils.registerConnectedSensor
 import frc.robot.utils.sec
-import kotlin.jvm.optionals.getOrNull
-import kotlin.math.hypot
-import kotlin.math.sqrt
 import org.photonvision.PhotonCamera
 import org.photonvision.PhotonPoseEstimator
 import org.photonvision.targeting.PhotonPipelineResult
 import org.photonvision.targeting.PhotonTrackedTarget
+import kotlin.jvm.optionals.getOrNull
+import kotlin.math.hypot
+import kotlin.math.sqrt
 
 object Vision : SubsystemBase() {
     private object PoseNoise {
@@ -119,12 +119,19 @@ object Vision : SubsystemBase() {
                 val ids = multiTag.fiducialIDsUsed.map { it.toInt() }.toSet()
                 val targets =
                     result.targets
-                        .filter { it.fiducialId in ids && layout.getTagPose(it.fiducialId).isPresent }
+                        .filter {
+                            it.fiducialId in ids && layout.getTagPose(it.fiducialId).isPresent
+                        }
                         .distinctBy { it.fiducialId }
                 if (targets.size >= 2 && targets.size == ids.size) {
                     poseEstimator.estimateCoprocMultiTagPose(result).getOrNull()?.let {
                         val ambiguity = multiTag.estimatedPose.ambiguity.takeIf { it in 0.0..1.0 }
-                        return PoseObservation(it.estimatedPose, timestamp, targets, ambiguity ?: 0.0)
+                        return PoseObservation(
+                            it.estimatedPose,
+                            timestamp,
+                            targets,
+                            ambiguity ?: 0.0,
+                        )
                     }
                 }
             }
@@ -134,20 +141,24 @@ object Vision : SubsystemBase() {
                 .asSequence()
                 .filter { it.poseAmbiguity in 0.0..PoseNoise.maxSingleTagAmbiguity }
                 .mapNotNull { target ->
-                    val tagPose = layout.getTagPose(target.fiducialId).getOrNull()
-                        ?: return@mapNotNull null
+                    val tagPose =
+                        layout.getTagPose(target.fiducialId).getOrNull() ?: return@mapNotNull null
                     val best =
-                        tagPose.transformBy(target.bestCameraToTarget.inverse())
+                        tagPose
+                            .transformBy(target.bestCameraToTarget.inverse())
                             .transformBy(robotToCamera.inverse())
                     val chosen =
                         if (reference == null) best
                         else {
                             val alternate =
-                                tagPose.transformBy(target.alternateCameraToTarget.inverse())
+                                tagPose
+                                    .transformBy(target.alternateCameraToTarget.inverse())
                                     .transformBy(robotToCamera.inverse())
-                            if (alternate.translation.getDistance(reference.translation) <
-                                best.translation.getDistance(reference.translation)
-                            ) alternate
+                            if (
+                                alternate.translation.getDistance(reference.translation) <
+                                    best.translation.getDistance(reference.translation)
+                            )
+                                alternate
                             else best
                         }
                     PoseObservation(chosen, timestamp, listOf(target), target.poseAmbiguity)
@@ -342,9 +353,11 @@ object Vision : SubsystemBase() {
         val layout = fieldLayout ?: return null
         val cameraPosition = observation.pose.transformBy(camera.robotToCamera).translation
         val range =
-            observation.targets.map {
-                cameraPosition.getDistance(layout.getTagPose(it.fiducialId).get().translation)
-            }.average()
+            observation.targets
+                .map {
+                    cameraPosition.getDistance(layout.getTagPose(it.fiducialId).get().translation)
+                }
+                .average()
         if (!range.isFinite()) return null
 
         // A dimension measured between two image corners inherits error from both corners.
@@ -381,7 +394,8 @@ object Vision : SubsystemBase() {
                 1.0 + translation * translation + heading * heading
             }
         val scale =
-            latencyScale * ambiguityScale * residualScale / sqrt(observation.targets.size.toDouble())
+            latencyScale * ambiguityScale * residualScale /
+                sqrt(observation.targets.size.toDouble())
         val xy =
             hypot(PoseNoise.translationStdDev.asMeters * rangeScale, range * relativeCornerError) *
                 scale

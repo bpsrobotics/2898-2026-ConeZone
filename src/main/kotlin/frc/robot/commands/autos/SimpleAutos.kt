@@ -10,7 +10,7 @@ import frc.robot.utils.sec
 /** Placeholder auto: drives forward at 1 m/s for 2 seconds. */
 fun simpleDriveAuto(): Command =
     Drivetrain.driveLiveRobotOriented {
-        ChassisSpeeds(1.0.metersPerSecond, 0.0.metersPerSecond, 0.0.radiansPerSecond)
-    }
+            ChassisSpeeds(1.0.metersPerSecond, 0.0.metersPerSecond, 0.0.radiansPerSecond)
+        }
         .withTimeout(2.0.sec)
         .finallyDo(Runnable(Drivetrain::stop))

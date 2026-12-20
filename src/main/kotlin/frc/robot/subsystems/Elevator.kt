@@ -49,7 +49,7 @@ object Elevator : SubsystemBase() {
 
         var MIN_HEIGHT: Distance by DashboardMeasure(Meters, 12.inches, "Elevator")
         var MAX_HEIGHT: Distance by DashboardMeasure(Meters, 62.inches, "Elevator")
-        var INTAKE_HEIGHT: Distance by DashboardMeasure(Meters, 16.inches, "Elevator")
+        var INTAKE_HEIGHT: Distance by DashboardMeasure(Meters, 18.inches, "Elevator")
         var MAX_VELOCITY: LinearVelocity by
             DashboardMeasure(MetersPerSecond, 3.metersPerSecond, "Elevator")
         var MAX_ACCELERATION: LinearAcceleration by
@@ -110,9 +110,11 @@ object Elevator : SubsystemBase() {
             Constants.FF_GAINS.kA,
         )
 
-    private var towerHeight: Distance =
+    var towerHeight: Distance =
         Constants.MIN_HEIGHT +
             (Constants.MAX_HEIGHT - Constants.MIN_HEIGHT) * Constants.DEFAULT_TOWER_FRACTION
+        private set
+
     private var intakeHeight: Distance = Constants.INTAKE_HEIGHT
 
     private var isHomed: Boolean = false
@@ -274,6 +276,8 @@ object Elevator : SubsystemBase() {
         })
         .finallyDo(Runnable(::stop))
 
+    fun keepStopped(): Command = run(::stop).beforeStarting(Runnable(::stop))
+
     fun homeIfNeeded(): Command = homeElevator().onlyIf { !isHomed }
 
     fun holdHeight(height: () -> Distance): Command = goTo(height)
@@ -293,14 +297,16 @@ object Elevator : SubsystemBase() {
     fun goToIntakeHeight(): Command = goTo { intakeHeight }
 
     /** Checks if the elevator position is within a certain tolerance of the goal position. */
-    fun isAtPosition(height: Distance): Boolean {
+    fun isAtPosition(height: Distance): Boolean =
+        pid.atGoal() && isWithinPosition(height, Constants.POS_TOLERANCE)
+
+    fun isWithinPosition(height: Distance, tolerance: Distance): Boolean {
         val pos = getPos()
         return isHomed &&
             pos != null &&
-            pid.atGoal() &&
             kotlin.math.abs(
                 pos.asMeters - clampToValidHeight(height).asMeters,
-            ) <= Constants.POS_TOLERANCE.asMeters
+            ) <= tolerance.asMeters
     }
 
     /** Follow the requested height until the elevator reaches it. */

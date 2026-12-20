@@ -10,7 +10,6 @@ import edu.wpi.first.math.Matrix
 import edu.wpi.first.math.controller.PIDController
 import edu.wpi.first.math.geometry.Pose2d
 import edu.wpi.first.math.geometry.Transform2d
-import edu.wpi.first.math.geometry.Translation2d
 import edu.wpi.first.math.interpolation.TimeInterpolatableBuffer
 import edu.wpi.first.math.kinematics.ChassisSpeeds
 import edu.wpi.first.math.kinematics.SwerveModuleState
@@ -32,13 +31,12 @@ import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine
 import frc.robot.subsystems.Drivetrain.driveSysIdRoutine
 import frc.robot.utils.DashboardBoolean
 import frc.robot.utils.NetworkTableDashboard
-import frc.robot.utils.asMeters
 import frc.robot.utils.clearUnwrappedDevice
 import frc.robot.utils.controls.PIDConstants
 import frc.robot.utils.degrees
 import frc.robot.utils.degreesPerSecond
 import frc.robot.utils.feetPerSecond
-import frc.robot.utils.inches
+import frc.robot.utils.fieldmap.FieldMapConeZone
 import frc.robot.utils.radiansPerSecond
 import frc.robot.utils.unwrappedDeviceAlerts
 import swervelib.parser.PIDFConfig
@@ -61,19 +59,11 @@ object Drivetrain : SubsystemBase() {
         val TRANSLATION_PID = PIDConstants(2.0, 0.3, 0.1)
         val ROTATION_PID = PIDConstants(2.0, 0.01, 0.2)
         // Chassis configuration (left to right dist of center of the wheels)
-        private val TRACK_WIDTH = 11.5.inches.asMeters
+        // private val TRACK_WIDTH = 11.5.inches.asMeters
 
         // Distance between centers of right and left wheels on robot (front to back dist)
-        private val WHEEL_BASE = 11.5.inches.asMeters
+        // private val WHEEL_BASE = 11.5.inches.asMeters
 
-        // Swerve module positions for [../Autos.kt]
-        val DRIVE_KINEMATICS =
-            arrayOf(
-                Translation2d(WHEEL_BASE / 2, TRACK_WIDTH / 2),
-                Translation2d(WHEEL_BASE / 2, -TRACK_WIDTH / 2),
-                Translation2d(-WHEEL_BASE / 2, TRACK_WIDTH / 2),
-                Translation2d(-WHEEL_BASE / 2, -TRACK_WIDTH / 2),
-            )
         // YAGSL `File` Configs
         val DRIVE_CONFIG: File = File(Filesystem.getDeployDirectory(), "swerve")
     }
@@ -99,6 +89,8 @@ object Drivetrain : SubsystemBase() {
             .publish()
     private val posePublisher: StructPublisher<Pose2d> =
         NetworkTableInstance.getDefault().getStructTopic("RobotPose", Pose2d.struct).publish()
+    private val hasFieldPosePublisher =
+        NetworkTableInstance.getDefault().getBooleanTopic("/Drivetrain/hasFieldPose").publish()
     private val fieldVelocityPublisher: StructPublisher<ChassisSpeeds> =
         NetworkTableInstance.getDefault()
             .getStructTopic("Odometry/FieldVelocity", ChassisSpeeds.struct)
@@ -145,7 +137,7 @@ object Drivetrain : SubsystemBase() {
         registerHealth()
     }
 
-    @JsonIgnoreProperties("\$schema")
+    @JsonIgnoreProperties($$"$schema")
     private data class ModulePIDFSet
     @JsonCreator
     constructor(
@@ -237,6 +229,28 @@ object Drivetrain : SubsystemBase() {
             registerRawDevice("Drivetrain/$name/encoder", module.absoluteEncoder())
         }
         Alerts.register("Drivetrain/IMU", {}) { imuAlerts() }
+        Alerts.register("Drivetrain/Pose", check = ::fieldPoseAlerts)
+    }
+
+    private fun fieldPoseAlerts(): List<Alerts.Alert> {
+        val position = fieldPose
+        val message =
+            if (position == null) {
+                "No field pose. Tower auto requires localization."
+            } else {
+                if (!DriverStation.isDisabled()) return emptyList()
+                val alliance = DriverStation.getAlliance().orElse(null) ?: return emptyList()
+                val centerline = FieldMapConeZone.centerlineX
+                val poseAlliance =
+                    when {
+                        position.x < centerline -> DriverStation.Alliance.Blue
+                        position.x > centerline -> DriverStation.Alliance.Red
+                        else -> return emptyList()
+                    }
+                if (poseAlliance == alliance) return emptyList()
+                "Field pose is on the $poseAlliance half but Driver Station reports $alliance."
+            }
+        return listOf(Alerts.Alert("Drivetrain/Pose", message, Alerts.Level.WARNING))
     }
 
     /** Registers a raw vendor device (motor controller / encoder) with [Alerts]. */
@@ -254,6 +268,7 @@ object Drivetrain : SubsystemBase() {
     }
 
     override fun periodic() {
+        hasFieldPosePublisher.set(hasFieldPose)
         swerveDrive.updateTelemetry()
         if (!hasFieldPose) {
             swerveDrive.field2d.getObject("Robot").setPoses(emptyList<Pose2d>())
@@ -518,9 +533,7 @@ object Drivetrain : SubsystemBase() {
     private var hasFieldPose = false
     private var lastPoseReset = Double.NEGATIVE_INFINITY
 
-    /**
-     * Reset odometry to a known always-blue field pose, such as a PathPlanner starting pose.
-     */
+    /** Reset odometry to a known always-blue field pose, such as a PathPlanner starting pose. */
     fun resetOdometry(initialHolonomicPose: Pose2d) {
         swerveDrive.resetOdometry(initialHolonomicPose)
         lastPoseReset = Timer.getFPGATimestamp()
@@ -530,8 +543,8 @@ object Drivetrain : SubsystemBase() {
     }
 
     /**
-     * Current odometry pose. It is local until the first field fix, then always blue-origin.
-     * Use [fieldPose] when comparing against fixed field coordinates.
+     * Current odometry pose. It is local until the first field fix, then always blue-origin. Use
+     * [fieldPose] when comparing against fixed field coordinates.
      */
     val pose: Pose2d
         get() = swerveDrive.pose
@@ -541,9 +554,7 @@ object Drivetrain : SubsystemBase() {
         if (timestampSeconds < lastPoseReset) null
         else poseHistory.getSample(timestampSeconds).orElse(null)
 
-    /**
-     * Always-blue pose, or null until vision or an explicit starting pose locates the robot.
-     */
+    /** Always-blue pose, or null until vision or an explicit starting pose locates the robot. */
     val fieldPose: Pose2d?
         get() = if (hasFieldPose) pose else null
 
@@ -587,7 +598,8 @@ object Drivetrain : SubsystemBase() {
             !measurement.x.isFinite() ||
                 !measurement.y.isFinite() ||
                 !measurement.rotation.radians.isFinite()
-        ) return
+        )
+            return
 
         if (!hasFieldPose) {
             if (!fieldOrientedAvailable) return

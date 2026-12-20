@@ -1,8 +1,8 @@
 {
   "$schema": "https://raw.githubusercontent.com/Yet-Another-Software-Suite/YAGSL/main/vendordep/src/test/resources/schemas/module.json",
   "location": {
-    "front": 10.625,
-    "left": -10.625
+    "front": 11.875,
+    "left": -11.875
   },
   "absoluteEncoderOffset": 167.2576508662131,
   "absoluteEncoderInverted": false,

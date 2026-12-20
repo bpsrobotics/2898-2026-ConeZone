@@ -8,6 +8,9 @@ import edu.wpi.first.networktables.NetworkTableInstance
 import edu.wpi.first.util.sendable.Sendable
 import edu.wpi.first.util.sendable.SendableRegistry
 import edu.wpi.first.wpilibj.smartdashboard.SendableBuilderImpl
+import edu.wpi.first.wpilibj.smartdashboard.SendableChooser
+import java.util.function.Consumer
+import java.util.function.Supplier
 
 /** SmartDashboard-style access to entries and sendables at the NetworkTables root. */
 object NetworkTableDashboard {
@@ -27,7 +30,7 @@ object NetworkTableDashboard {
         if (sendables[path] === data) return
 
         val dataTable = table.getSubTable(path)
-        val builder = SendableBuilderImpl()
+        val builder = if (data is SendableChooser<*>) ChooserBuilder() else SendableBuilderImpl()
         builder.setTable(dataTable)
         SendableRegistry.publish(data, builder)
         builder.startListeners()
@@ -140,5 +143,20 @@ object NetworkTableDashboard {
             synchronized(listenerTasks) { listenerTasks.toList().also { listenerTasks.clear() } }
         tasks.forEach(Runnable::run)
         sendables.values.forEach(SendableRegistry::update)
+    }
+
+    private class ChooserBuilder : SendableBuilderImpl() {
+        override fun addStringProperty(
+            key: String,
+            getter: Supplier<String>?,
+            setter: Consumer<String>?,
+        ) {
+            super.addStringProperty(key, getter, setter)
+            // Elastic 2027 reads and writes the same chooser through the new topic names.
+            when (key) {
+                "active" -> super.addStringProperty("selected/value", getter, null)
+                "selected" -> super.addStringProperty("selected/tune", null, setter)
+            }
+        }
     }
 }

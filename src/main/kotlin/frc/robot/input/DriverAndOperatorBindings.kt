@@ -1,28 +1,36 @@
 package frc.robot.input
 
+import edu.wpi.first.math.MathUtil
 import edu.wpi.first.wpilibj.DriverStation
+import edu.wpi.first.wpilibj.XboxController
 import edu.wpi.first.wpilibj2.command.button.Trigger
 import frc.robot.commands.swerve.CardinalAlign
 import frc.robot.commands.swerve.HoldAngle
 import frc.robot.commands.swerve.ResetGyroHold
 import frc.robot.commands.swerve.TeleopDrive
 import frc.robot.commands.vision.alignCone
-import frc.robot.commands.vision.towerAlign
+import frc.robot.commands.vision.driveToNearestTower
 import frc.robot.subsystems.Arm
 import frc.robot.subsystems.ConeFlipper
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Elevator
 import frc.robot.subsystems.Vision
+import frc.robot.utils.DashboardNumber
 import frc.robot.utils.angle
 import frc.robot.utils.degrees
 import frc.robot.utils.getAlliance
 import frc.robot.utils.opposite
 import frc.robot.utils.rotation2d
 import frc.robot.utils.sec
+import kotlin.math.abs
+import kotlin.math.hypot
+
+private const val INTAKE_TRIGGER_DEADBAND = 0.05
+private val towerAssistOverride by DashboardNumber(0.15, "Drive")
 
 fun OI.driverAndOperatorBindings() {
     // region Drivetrain
-    // Hold to set driver forward to the robot's heading and pause vision fusion.
+    // Hold to reset the field pose to the selected alliance corner.
     resetGyro.whileTrue(ResetGyroHold())
 
     // Default drive
@@ -42,11 +50,14 @@ fun OI.driverAndOperatorBindings() {
     // Lock pose: put the wheels in an X shape to make it harder for other robots to move ours
     driverController.x().debounce(0.2).whileTrue(Drivetrain.run { Drivetrain.lock() })
 
-    // Tower align: hold A to approach the selected tower, orbit with left X, and adjust distance
-    // with left Y. The robot keeps facing the tower.
     driverController
         .a()
-        .whileTrue(towerAlign({ translationX }, { -translationY }, { rightTrigger }))
+        .whileTrue(
+            driveToNearestTower {
+                hypot(translationX, translationY) > towerAssistOverride ||
+                    abs(turn) > towerAssistOverride
+            },
+        )
 
     // Hold angle: use PID to keep the robot at the same angle while right stick is clicked
     driverController.rightStick().whileTrue(driveManager.defineDriver(HoldAngle()))
@@ -63,11 +74,13 @@ fun OI.driverAndOperatorBindings() {
         .whileTrue(
             alignCone(
                 {
-                    if (!driverController.y().asBoolean) {
-                        if (driverController.b().asBoolean)
-                            Vision.ConePipeline.forAlliance(getAlliance())
-                        else Vision.ConePipeline.WHITE
-                    } else Vision.ConePipeline.forAlliance(getAlliance().opposite())
+                    val b = driverController.b().asBoolean
+                    val y = driverController.y().asBoolean
+                    when {
+                        b && y -> Vision.ConePipeline.forAlliance(getAlliance().opposite())
+                        b -> Vision.ConePipeline.forAlliance(getAlliance())
+                        else -> Vision.ConePipeline.WHITE
+                    }
                 },
                 { slowFactor },
             ),
@@ -91,6 +104,22 @@ fun OI.driverAndOperatorBindings() {
     // endregion Drivetrain
 
     // region Arm
+
+    val intakeTrigger =
+        driverController.axisGreaterThan(
+            XboxController.Axis.kLeftTrigger.value,
+            INTAKE_TRIGGER_DEADBAND,
+        )
+    val towerHeight = driverController.leftBumper()
+    intakeTrigger.whileTrue(
+        Arm.runIntake {
+            val power =
+                MathUtil.applyDeadband(driverController.leftTriggerAxis, INTAKE_TRIGGER_DEADBAND)
+            if (towerHeight.asBoolean) -power else power
+        },
+    )
+    intakeTrigger.and(towerHeight.negate()).whileTrue(Elevator.goToIntakeHeight())
+    towerHeight.whileTrue(Elevator.goToTowerHeight())
 
     operatorController.povUp().whileTrue(Arm.runIntake(1.0))
     operatorController.povDown().whileTrue(Arm.runIntake(-1.0))

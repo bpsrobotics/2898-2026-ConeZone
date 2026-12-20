@@ -1,13 +1,19 @@
 {
   "$schema": "https://raw.githubusercontent.com/Yet-Another-Software-Suite/YAGSL/main/vendordep/src/test/resources/schemas/pidfproperties.json",
   "drive": {
-    "p": 0.082741,
+    "p": 0.0685,
     "i": 0,
-    "d": 0
+    "d": 0,
+    "s": 0.2625,
+    "v": 0.821,
+    "a": 0.158
   },
   "angle": {
-    "p": 3.6,
+    "p": 0.4245,
     "i": 0,
-    "d": 0
+    "d": 0,
+    "s": 0.355,
+    "v": 2.666,
+    "a": 0.364
   }
 }

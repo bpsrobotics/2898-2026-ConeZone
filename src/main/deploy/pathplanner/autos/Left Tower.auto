@@ -3,7 +3,7 @@
   "command": {
     "type": "named",
     "data": {
-      "name": "bottomLeftTower"
+      "name": "leftTower"
     }
   },
   "resetOdom": false,

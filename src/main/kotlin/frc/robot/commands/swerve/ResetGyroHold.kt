@@ -1,7 +1,10 @@
 package frc.robot.commands.swerve
 
+import edu.wpi.first.math.geometry.Pose2d
+import edu.wpi.first.math.geometry.Rotation2d
 import edu.wpi.first.units.Units
 import edu.wpi.first.units.measure.Time
+import edu.wpi.first.wpilibj.DriverStation
 import edu.wpi.first.wpilibj.GenericHID
 import edu.wpi.first.wpilibj.Timer
 import edu.wpi.first.wpilibj2.command.Command
@@ -9,15 +12,17 @@ import frc.robot.input.OI
 import frc.robot.subsystems.Drivetrain
 import frc.robot.subsystems.Vision
 import frc.robot.utils.DashboardMeasure
+import frc.robot.utils.asMeters
 import frc.robot.utils.asSeconds
+import frc.robot.utils.fieldmap.FieldMapConeZone
 import frc.robot.utils.sec
 
 /**
- * Hold to point driver-relative forward along the current robot heading.
- * The long hold also pauses vision fusion until disabled. The gyro and field pose stay intact.
+ * Hold to reset odometry to the selected alliance corner in the always-blue frame. The long hold
+ * also pauses vision fusion until disabled.
  *
  * Slight buzz while arming, firm buzz once fired so the driver knows to release. Requires [OI] only
- * for rumble — deliberately not [Drivetrain], so holding the button never cancels driving.
+ * for rumble so holding the button can run alongside driving.
  */
 class ResetGyroHold : Command() {
     private val timer = Timer()
@@ -46,8 +51,26 @@ class ResetGyroHold : Command() {
     override fun execute() {
         if (!fired && timer.hasElapsed(threshold.asSeconds)) {
             fired = true
+            val field = FieldMapConeZone
+            val pose =
+                when (DriverStation.getAlliance().orElse(null)) {
+                    DriverStation.Alliance.Blue -> Pose2d.kZero
+                    DriverStation.Alliance.Red ->
+                        Pose2d(
+                            field.fieldLength.asMeters,
+                            field.fieldWidth.asMeters,
+                            Rotation2d.kPi,
+                        )
+                    null -> {
+                        DriverStation.reportWarning(
+                            "Pose reset skipped because alliance is unavailable",
+                            false,
+                        )
+                        return
+                    }
+                }
             if (disablesVision) Vision.enablePoseEstimation = false
-            OI.resetDriverForward()
+            Drivetrain.resetOdometry(pose)
         }
         OI.driverController.setRumble(
             GenericHID.RumbleType.kBothRumble,
